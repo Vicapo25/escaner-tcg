@@ -33,22 +33,27 @@ export function langHint(text) {
   if (/^.{2,}ES$|\bES\b/.test(w)) return 'es'; if (/^.{2,}EN$|\bEN\b/.test(w)) return 'en'; return null;
 }
 
-/** Cartas posibles para num/den, puntuadas con el código leído y el idioma preferido. */
-export function candidates(num, den, codes = [], pref = 'en') {
+/** Cartas posibles para num/den, puntuadas con el código y el idioma leídos junto al número. */
+export function candidates(num, den, codes = []) {
   const out = [], hints = codes.map(langHint).filter(Boolean), es = hints.filter(h => h === 'es').length, en = hints.length - es;
   for (const lang of LANGS) for (const s of getIndex(lang)?.by.get(den) || []) {
     const c = s.m.get(num); if (!c) continue;
     const r = cardRef(lang, s, c), code = Math.max(0, ...codes.map(t => codeScore(t, r.code)));
-    let score = code + (lang === pref ? .25 : 0);
+    let score = code;
     if (lang === 'es' && es > en) score += .5; if (lang === 'en' && en > es) score += .5;
-    out.push({ ...r, codeS: code, hinted: lang === 'es' ? es > en : lang === 'en' ? en > es : code >= .75, score });
+    out.push({ ...r, codeS: code, en, es, score });
   }
   return out.sort((a, b) => b.score - a.score);
 }
 
 const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-/** Búsqueda manual: "099/086", "BLK 99", "larvesta", "SV11B 103"… */
-export function search(q, lang, max = 40) {
+/** Búsqueda manual en los tres idiomas. EN y ES comparten carta: sale una sola vez, en `west`. */
+export function search(q, west = 'es', max = 60) {
+  const all = [...searchIn(q, west, max), ...searchIn(q, west === 'es' ? 'en' : 'es', max), ...searchIn(q, 'ja', max)], seen = new Set();
+  return all.sort((a, b) => b[0] - a[0]).map(x => x[1]).filter(c => { const k = (c.lang === 'ja' ? 'ja|' : 'w|') + c.set + '|' + c.num; return !seen.has(k) && seen.add(k); }).slice(0, max);
+}
+/** Por ejemplo "099/086", "BLK 99", "larvesta", "SV11B 103". */
+function searchIn(q, lang, max) {
   q = q.trim(); const ix = getIndex(lang); if (!ix || q.length < 1) return [];
   const nm = q.match(/([A-Za-z]{0,3}\d{1,3})\s*\/\s*[A-Za-z]{0,3}(\d{1,3})/), rest = plain(nm ? q.replace(nm[0], ' ') : q).split(/\s+/).filter(Boolean), out = [];
   for (const s of ix.sets) {
@@ -61,5 +66,5 @@ export function search(q, lang, max = 40) {
       if (ok) out.push([pts, cardRef(lang, s, c)]);
     }
   }
-  return out.sort((a, b) => b[0] - a[0]).slice(0, max).map(x => x[1]);
+  return out.sort((a, b) => b[0] - a[0]).slice(0, max);
 }

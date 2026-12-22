@@ -8,7 +8,7 @@ button:active{background:rgba(255,255,255,.24)}
 #guide{position:fixed;border:2px solid rgba(255,255,255,.85);border-radius:14px;box-shadow:0 0 0 100vmax rgba(0,0,0,.42);pointer-events:none;transition:border-color .15s}
 #guide i{position:absolute;left:2%;right:46%;bottom:1.5%;height:9%;border:1.5px dashed rgba(255,255,255,.55);border-radius:6px}
 #guide.read{border-color:#ffd54a}#guide.ok{border-color:var(--ok)}
-#top{position:fixed;z-index:2;top:calc(var(--st) + 8px);left:12px;right:12px;display:flex;justify-content:space-between}
+#top{position:fixed;z-index:2;top:calc(var(--st) + 8px);left:12px;right:12px;display:flex;justify-content:flex-end}
 .seg{display:flex;background:var(--card);border-radius:12px;padding:3px}.seg button{min-height:40px;padding:0 14px;background:none;border-radius:9px;font-weight:600;color:var(--mut)}.seg button.on{background:#fff;color:#111}
 .tools{display:flex;gap:8px}.ico{width:44px;min-width:44px;height:44px;padding:0;background:var(--card);font-size:17px}.ico.on{background:#ffd54a;color:#111}
 #status{position:fixed;z-index:1;left:16px;right:16px;text-align:center;font-weight:600;text-shadow:0 1px 4px #000}
@@ -19,6 +19,7 @@ button:active{background:rgba(255,255,255,.24)}
 #panel{position:fixed;z-index:4;left:0;right:0;bottom:0;background:var(--card);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:20px 20px 0 0;border-top:1px solid var(--line);padding:12px 14px calc(var(--sb) + 10px);max-height:calc(100% - var(--st) - 60px);overflow:auto}
 .head{display:flex;gap:10px;align-items:flex-start}.head img{width:44px;height:61px;object-fit:cover;border-radius:5px;background:#222}.who{flex:1;min-width:0}
 h1{font-size:19px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#pMeta{color:var(--mut);font-size:14px}#pNote{color:var(--mut);font-size:12px}
+.lang{display:flex;align-items:center;gap:10px;margin-top:8px}.lang .seg{flex:none;background:rgba(255,255,255,.08)}.lang .seg button{min-height:34px;font-size:14px}.lang .seg[data-auto=leyendo] .on{animation:p .8s infinite alternate}@keyframes p{to{opacity:.45}}
 .chips{display:flex;gap:6px;overflow-x:auto;margin-top:8px}.chips:empty{display:none}.chips button{min-height:36px;padding:0 12px;font-size:14px;white-space:nowrap;border-radius:18px}.chips .on{background:#fff;color:#111;font-weight:600}
 .nums{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}.nums div{background:rgba(255,255,255,.06);border-radius:12px;padding:7px 10px;min-width:0}.nums span{display:block;font-size:11px;letter-spacing:.05em;color:var(--mut)}.nums b{font-size:21px;font-variant-numeric:tabular-nums;white-space:nowrap}.nums .ask{outline:2px solid rgba(255,255,255,.55)}#pAsk:empty::before{content:"0 €";color:#6d7683}
 .up{color:var(--ok)}.down{color:var(--no)}

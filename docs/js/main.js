@@ -1,13 +1,13 @@
 import { canvas, CARD_RATIO, grayRegion } from './vision.js';
 import { loadIndex, refreshSets, fetchPrice, getIndex, cardRef, numLabel, LANGS, LANG_LABEL, normNum } from './data.js';
-import { initOCR, ocrReady, ocr, readFrame, decide, Votes } from './reader.js';
+import { initOCR, ocrReady, ocr, readFrame, decide, textLang, TEXT_ZONES, Votes } from './reader.js';
 import { search } from './match.js';
 import { colAll, colPut, colDel, colPutAll } from './db.js';
 import { analizadores } from './extras.js';
 
 const $ = id => document.getElementById(id), LS = localStorage;
 const eur = n => n == null ? '—' : n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
-const st = { lang: LANGS.includes(LS.lang) ? LS.lang : 'en', pct: Math.min(100, Math.max(1, +LS.pct || 80)), card: null, vars: [], vi: 0, ask: '', shot: '', busy: false, dismissed: null };
+const st = { west: LS.west === 'en' ? 'en' : 'es', lg: null, pct: Math.min(100, Math.max(1, +LS.pct || 80)), card: null, vars: [], vi: 0, ask: '', shot: '', busy: false, dismissed: null };
 const video = $('video'), guide = $('guide'), votes = new Votes();
 let track, guideBox;
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
@@ -57,7 +57,9 @@ function isStill(card) {
   prev = g; return d < 7;
 }
 async function tick() {
-  if (document.hidden || sheetOpen() || !ocrReady() || !video.videoWidth || st.ask || st.busy) return;
+  if (document.hidden || sheetOpen() || !ocrReady() || !video.videoWidth) return;
+  if (st.lg) return refineLang();
+  if (st.ask) return;
   const card = grab(guideBox, 1400); if (!card || !isStill(card)) { guide.className = ''; return; }
   const r = await readFrame(card);
   if (!r) { if (!st.card) { guide.className = ''; if (++cycle % 3 === 0) await readPsa(); } return; }
@@ -67,11 +69,37 @@ async function tick() {
   const id = r.num + '/' + r.den;
   if (st.card && normNum(st.card.num) + '/' + st.card.official === id) return;   // ya está en pantalla
   if (st.dismissed && st.dismissed.id === id && performance.now() - st.dismissed.t < 3000) return;
-  const d = await decide(r.num, r.den, v.codes, st.lang, card);
+  const d = await decide(r.num, r.den, v.codes, card);
   if (d?.choose && v.n < 5) return;                            // antes de preguntar, unos fotogramas más
   votes.clear(); if (!d || sheetOpen() || st.ask) return;
   st.shot = shot(card); navigator.vibrate?.(40);
-  if (d.card) show(d.card); else choose(d.choose);
+  if (d.card) { show(d.card); autoLang(d.card, card, d.text); } else choose(d.choose, card);
+}
+/* Inglés o español: la ficha y el precio son los mismos, así que el panel sale ya y el idioma se afina leyendo el texto. */
+function autoLang(c, card, text) {
+  if (c.lang === 'ja') return;
+  st.lg = { en: Math.min(c.en, 2) * 1.5 + (text?.en || 0), es: Math.min(c.es, 2) * 1.5 + (text?.es || 0), n: text ? 1 : 0, first: card, look: prev, t: performance.now(), key: c.set + c.num };
+  $('langs').dataset.auto = 'leyendo'; settle();
+}
+function settle(force) {
+  const g = st.lg, d = g.es - g.en; if (Math.abs(d) < 2.5 && !force) return false;
+  st.lg = null; $('langs').dataset.auto = 'ok'; const l = Math.abs(d) < 1 ? st.west : d > 0 ? 'es' : 'en'; if (l !== st.card.lang) swapLang(l); return true;
+}
+async function refineLang() {
+  const g = st.lg; let card = g.first; g.first = null;
+  if (!card) {                                                 // más fotogramas, solo si sigue la misma carta delante
+    if (performance.now() - g.t > 9000 || g.n >= 5) return settle(true);
+    card = grab(guideBox, 1400); if (!card) return; const still = isStill(card); let d = 0;
+    if (g.look?.length === prev.length) { for (let i = 0; i < prev.length; i++) d += Math.abs(prev[i] - g.look[i]); d /= prev.length; }
+    if (!still || d > 26) return;
+  }
+  const r = await textLang(card, TEXT_ZONES[g.n % 3 === 2 ? 2 : 0]); if (st.lg !== g) return;
+  g.en += r.en; g.es += r.es; g.n++; settle();
+}
+/** Cambia EN↔ES sin tocar el precio ni lo que ya has escrito. */
+function swapLang(l) {
+  const same = getIndex(l)?.sets.find(s => s.id === st.card.set), k = same?.m.get(normNum(st.card.num)); if (!k) return false;
+  st.card = cardRef(l, same, k); st.west = LS.west = l; header(); return true;
 }
 const shot = c => { const s = canvas(180, 180 * CARD_RATIO); const x = s.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, s.width, s.height); return s.toDataURL('image/jpeg', .72); };
 
@@ -84,13 +112,17 @@ async function readPsa() {
 const setPsa = (a, n) => { a.href = 'https://www.psacard.com/cert/' + n; a.textContent = `Ver certificado PSA ${n}`; a.hidden = false; };
 
 /* ---------- panel ---------- */
+function header() {
+  const c = st.card; $('pName').textContent = c.name; $('pMeta').textContent = [c.setName, numLabel(c), LANG_LABEL[c.lang]].join(' · ');
+  $('pNote').textContent = c.lang === 'es' ? 'precio general, no específico del español' : ''; langUI(c.lang);
+}
 async function show(c) {
   const my = st.card = c; st.vars = []; st.vi = 0; st.ask = ''; guide.className = 'ok'; say('');
-  $('pName').textContent = c.name; $('pMeta').textContent = [c.setName, numLabel(c), LANG_LABEL[c.lang]].join(' · ');
-  $('pNote').textContent = c.lang === 'es' ? 'precio general, no específico del español' : '';
+  st.lg = null; $('langs').dataset.auto = ''; header();
+  $('pImg').onerror = null;
   $('pImg').src = c.img || !st.shot && c.ref ? (c.img || c.ref) + '/low.webp' : st.shot || 'icons/icon-192.png'; $('pImg').onerror = () => { $('pImg').onerror = null; $('pImg').src = st.shot || 'icons/icon-192.png'; };
-  $('panel').hidden = false; $('nav').hidden = true; langUI(c.lang); st.load = true; paint();
-  try { const p = await fetchPrice(c); if (st.card !== my) return; st.vars = p.variants; st.old = p.viejo && p.t; } catch { if (st.card !== my) return; st.fail = true; }
+  $('panel').hidden = false; $('nav').hidden = true; st.load = true; paint();
+  try { const p = await fetchPrice(c); if (st.card?.set + st.card?.num !== my.set + my.num) return; st.vars = p.variants; st.old = p.viejo && p.t; } catch { if (st.card?.set + st.card?.num !== my.set + my.num) return; st.fail = true; }
   st.load = false; paint(); st.fail = false;
 }
 const price = () => st.vars[st.vi]?.price || null;
@@ -108,7 +140,7 @@ function paint() {
 }
 function hide() {
   if (st.card) st.dismissed = { id: normNum(st.card.num) + '/' + st.card.official, t: performance.now() };
-  st.card = null; st.ask = ''; votes.clear(); $('panel').hidden = true; $('nav').hidden = false; $('psa').hidden = true; guide.className = ''; langUI(st.lang); say('Coloca la carta en el marco');
+  st.card = null; st.lg = null; st.ask = ''; votes.clear(); $('panel').hidden = true; $('nav').hidden = false; $('psa').hidden = true; guide.className = ''; say('Coloca la carta en el marco');
 }
 for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫']) $('keys').append(el('button', { textContent: k, ariaLabel: k === '⌫' ? 'Borrar' : k, onclick: () => {
   if (k === '⌫') st.ask = st.ask.slice(0, -1); else if (k === ',') { if (!st.ask.includes(',')) st.ask = (st.ask || '0') + ','; } else if (/,\d\d$/.test(st.ask) || st.ask.replace(/,.*/, '').length >= 6 && !st.ask.includes(',')) return; else st.ask = st.ask === '0' ? k : st.ask + k;
@@ -125,14 +157,11 @@ $('bSave').onclick = async () => {
 
 /* ---------- idioma ---------- */
 const langUI = l => document.querySelectorAll('#langs button').forEach(b => { b.classList.toggle('on', b.dataset.l === l); b.setAttribute('aria-pressed', b.dataset.l === l); });
-$('langs').onclick = async e => {
-  const l = e.target.dataset.l; if (!l) return; st.lang = LS.lang = l; langUI(l); votes.clear();
-  if (!st.card) return;                                        // con carta en pantalla: cambia a la versión de ese idioma
-  const c = st.card; await loadIndex(l); if (l === c.lang) return;
-  const same = getIndex(l).sets.find(s => s.id === c.set), k = same?.m.get(normNum(c.num));
-  if (k) return show(cardRef(l, same, k));
-  const list = (getIndex(l).by.get(c.official) || []).filter(s => s.m.has(normNum(c.num))).map(s => cardRef(l, s, s.m.get(normNum(c.num))));
-  list.length ? choose(list) : (toast(`No hay ${numLabel(c)} en ${LANG_LABEL[l]}`), hide());
+$('langs').onclick = async e => {                              // corrección a mano
+  const l = e.target.dataset.l, c = st.card; if (!l || !c) return; st.lg = null; $('langs').dataset.auto = 'ok'; if (l === c.lang) return;
+  if (l !== 'ja' && c.lang !== 'ja') { if (!swapLang(l)) toast(`No hay ${numLabel(c)} en ${LANG_LABEL[l]}`); return; }
+  const list = (getIndex(l)?.by.get(c.official) || []).filter(s => s.m.has(normNum(c.num))).map(s => cardRef(l, s, s.m.get(normNum(c.num))));
+  list.length ? choose(list) : toast(`No hay ${numLabel(c)} en ${LANG_LABEL[l]}`);
 };
 
 /* ---------- hojas ---------- */
@@ -140,15 +169,15 @@ document.querySelectorAll('.sheet .close').forEach(b => b.onclick = () => { b.cl
 function results(box, list) {
   box.replaceChildren(...list.map(c => {
     const im = c.img || c.ref ? el('img', { loading: 'lazy', alt: '', src: (c.img || c.ref) + '/low.webp' }) : el('span', { className: 'ph' });
-    return el('button', { onclick: () => { document.querySelectorAll('.sheet').forEach(s => s.hidden = true); show(c); } }, im, el('span', {}, c.name, el('small', { textContent: [c.setName, c.code, numLabel(c), LANG_LABEL[c.lang]].filter(Boolean).join(' · ') })));
+    return el('button', { onclick: () => { document.querySelectorAll('.sheet').forEach(s => s.hidden = true); const f = box.id === 'chooseList' && st.pick; st.pick = null; show(c); if (f) autoLang(c, f); } }, im, el('span', {}, c.name, el('small', { textContent: [c.setName, c.code, numLabel(c), c.lang === 'ja' ? 'JP' : 'EN/ES'].filter(Boolean).join(' · ') })));
   }));
 }
-function choose(list) { results($('chooseList'), list); $('choose').hidden = false; }
+function choose(list, card = null) { st.pick = card; results($('chooseList'), list); $('choose').hidden = false; }
 $('bFind').onclick = () => { $('find').hidden = false; st.shot = ''; $('q').focus(); find(); };
 const find = () => {
   const q = $('q').value.trim(), cert = /^\d{7,10}$/.test(q); $('qPsa').hidden = true; if (cert) setPsa($('qPsa'), q);
-  const l = cert ? [] : search(q, st.lang); results($('found'), l);
-  if (q && !l.length && !cert) $('found').append(el('p', { className: 'empty', textContent: `Nada en ${LANG_LABEL[st.lang]}. Prueba con el número o cambia de idioma.` }));
+  const l = cert ? [] : search(q, st.west); results($('found'), l);
+  if (q && !l.length && !cert) $('found').append(el('p', { className: 'empty', textContent: 'Nada encontrado. Prueba con el número y el total, por ejemplo 099/086.' }));
 };
 $('q').oninput = find;
 $('bSet').onclick = () => { $('sPct').value = st.pct; $('sInfo').textContent = LANGS.map(l => getIndex(l) ? `${LANG_LABEL[l]}: ${getIndex(l).sets.length} sets` : '').filter(Boolean).join(' · '); $('set').hidden = false; };
@@ -187,7 +216,7 @@ $('fImp').onchange = async () => {
 };
 
 /* ---------- arranque ---------- */
-langUI(st.lang); layout(); say('Preparando…');
+layout(); say('Preparando…');
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 startCamera();
 (async () => {

@@ -20,6 +20,14 @@ export function grayRegion(card, [l, t, r, b], pxPerCard) {
   return { g, w: c.width, h: c.height };
 }
 
+/** Pasa una zona gris a canvas con el contraste estirado, para leer texto corrido. */
+export function grayCanvas({ g, w, h }) {
+  const c = canvas(w, h), x = ctx2d(c), d = x.createImageData(w, h), n = new Uint32Array(256); for (const v of g) n[v]++;
+  const pct = p => { let a = 0; for (let i = 0; i < 256; i++) { a += n[i]; if (a >= g.length * p) return i; } return 255; }, lo = pct(.01), k = 255 / Math.max(30, pct(.99) - lo);
+  for (let i = 0; i < g.length; i++) { const v = (g[i] - lo) * k; d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = v; d.data[i * 4 + 3] = 255; }
+  x.putImageData(d, 0, 0); return c;
+}
+
 /** Componentes conexos (8-vecinos) de los píxeles con mask=1. */
 function components(mask, w, h) {
   const lab = new Int32Array(w * h), out = [], st = new Int32Array(w * h);
