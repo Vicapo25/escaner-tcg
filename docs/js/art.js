@@ -61,8 +61,9 @@ export function setBank(ids, bytes) {
   }
   bank = { ids, f, F, inv, c, cinv, n };
 }
-const WIDE = [], NEAR = [];
+const WIDE = [], NEAR = [], IN = [];
 for (const z of [.72, .78, .84, .9, .96, 1.02]) for (const dx of [-.06, 0, .06]) for (const dy of [-.075, -.025, .025, .075]) WIDE.push([z, dx, dy]);
+for (const z of [.84, .9, .96, 1.02]) for (const dx of [-.03, .03]) for (const dy of [-.03, .03]) IN.push([z, dx, dy]);
 for (const z of [.93, 1, 1.07]) for (const dy of [-.02, .02]) NEAR.push([z, 0, dy]);
 const simOf = (q, i) => { const { F, inv } = bank; let s = 0; const o = i * DIM; for (let a = 0; a < DIM; a++) s += q[a] * F[o + a]; return s * inv[i]; };
 /** Ajusta el encuadre para una carta concreta. */
@@ -74,12 +75,12 @@ export function fit(I, i, [z, dx, dy] = [1, 0, 0], cache = new Map()) {
 }
 /** Cartas más parecidas, de mayor a menor. wide = la carta puede estar mal encuadrada. */
 export function findArt(I, { wide = false, max = 12, deep = wide ? 160 : 40 } = {}) {
-  if (!bank) return []; const { n, c, cinv } = bank, best = new Float32Array(n).fill(-1), arg = new Uint8Array(n), pos = wide ? WIDE : NEAR;
+  if (!bank) return []; const { n, c, cinv } = bank, best = new Float32Array(n).fill(-1), arg = new Uint8Array(n), pos = wide === 'in' ? IN : wide ? WIDE : NEAR;
   pos.forEach(([z, dx, dy], p) => {
     const q = query(I, z, dx, dy, false);
     for (let i = 0, o = 0; i < n; i++, o += NL) { let s = 0; for (let k = 0; k < NL; k += 4) s += q[k] * c[o + k] + q[k + 1] * c[o + k + 1] + q[k + 2] * c[o + k + 2] + q[k + 3] * c[o + k + 3]; s *= cinv[i]; if (s > best[i]) { best[i] = s; arg[i] = p; } }
   });
-  const cut = Float32Array.from(best).sort()[n - Math.min(n, deep)], cache = new Map(), out = [];
+  const cut = Math.max(.12, Float32Array.from(best).sort()[n - Math.min(n, deep)]), cache = new Map(), out = [];   // zona lisa: todas empatan a 0, no hay nada que afinar
   for (let i = 0; i < n; i++) if (best[i] >= cut) out.push(fit(I, i, pos[arg[i]], cache));
   return out.sort((a, b) => b.sim - a.sim).slice(0, max);
 }
@@ -97,6 +98,9 @@ export async function loadBank(base, onProgress = () => {}) {
   const all = new Uint8Array(ids.length * BYTES); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; } if (o !== all.length) throw Error('índice incompleto'); setBank(ids, all); return ids.length;
 }
 export const idOf = i => bank.ids[i];
+
+/** ¿Es esta carta? Dibujo coincidente, o parecido global muy alto y muy por delante de cualquier otra (brillos, dibujos oscuros). */
+export const sure = (sim, gap, art) => sim > .62 && art > .8 || sim > .8 && gap > .2 && art > .3;
 
 /** Parecido solo del interior del dibujo (sin marco ni plantilla). 0 si esa zona es lisa. */
 export function artSim(I, { i, z, dx, dy }) {

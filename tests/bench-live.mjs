@@ -19,6 +19,10 @@ const out = await p.evaluate(async ([cards, real, S]) => {
   for (let i = 0; i + 6 <= cards.length && i < 24; i += 6) {
     const L = [0, 1, 2, 3, 4, 5].map(j => ({ r: rnd() * 16 - 8, a: rnd() * 14 - 7, b: rnd() * 14 - 7 }));
     await run('6 cartas', [0, 1, 2, 3, 4, 5].map(j => id(cards[i + j])), n => { bg(i / 6); x.filter = 'blur(.7px) brightness(.85)'; for (let j = 0; j < 6; j++) put(im[i + j], W * (j % 2 ? .74 : .27) + L[j].a + n, H * (.2 + .29 * (j >> 1)) + L[j].b, 150, L[j].r); x.filter = 'none'; }, 7);
+    if (i + 9 <= cards.length) await run('carpeta 9', [0, 1, 2, 3, 4, 5, 6, 7, 8].map(j => id(cards[i + j])), n => {
+      x.filter = 'none'; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = ['#15161a', '#e9e7e2', '#23314d'][i / 6 % 3]; x.fillRect(0, 0, W, H); x.setTransform(1, .03, -.05, 1, 30 + n, 0); x.filter = 'blur(.8px) brightness(.85)';
+      for (let j = 0; j < 9; j++) { const cx = 66 + (j % 3) * 134, cy = 210 + ((j / 3) | 0) * 186; x.fillStyle = 'rgba(160,170,180,.25)'; x.fillRect(cx - 65, cy - 91, 130, 182); put(im[i + j], cx, cy, 122, 0); if (j % 2) { const g = x.createLinearGradient(cx - 60, cy - 90, cx + 60, cy + 90); g.addColorStop(.35, 'rgba(255,255,255,0)'); g.addColorStop(.5, 'rgba(255,255,255,.5)'); g.addColorStop(.6, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(cx - 65, cy - 91, 130, 182); } }
+      x.setTransform(1, 0, 0, 1, 0, 0); x.filter = 'none'; }, 14);
     await run('1 en mano', [id(cards[i])], n => { bg(i / 6 + 1); x.filter = 'blur(1px) brightness(.8)'; put(im[i], W * .5 + n * 3, H * .42, 250, L[0].r * 1.5); x.filter = 'none'; x.fillStyle = '#c98f6b'; x.beginPath(); x.ellipse(W * .3, H * .66, 80, 38, .5, 0, 7); x.ellipse(W * .72, H * .62, 45, 90, .2, 0, 7); x.fill(); }, 8);
     await run('del revés', [id(cards[i + 1])], n => { bg(i / 6 + 2); put(im[i + 1], W * .45, H * .5, 220, 176); x.fillStyle = 'rgba(255,255,255,.55)'; x.beginPath(); x.ellipse(W * .5, H * .45, 60, 30, .4, 0, 7); x.fill(); }, 4);
     await run('sin cartas', [], n => { bg(i / 6 + n); x.fillStyle = '#ddd'; x.fillRect(120 + n * 4, 200, 180, 251); x.fillStyle = '#345'; x.fillRect(135 + n * 4, 230, 150, 90); }, 6);

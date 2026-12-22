@@ -40,16 +40,18 @@
 </nav>
 
 <section id="panel" hidden aria-label="Resultado">
-  <div class="head"><img id="pImg" alt=""><div class="who"><h1 id="pName"></h1><p id="pMeta"></p></div><button id="pClose" class="ico" aria-label="Siguiente carta">✕</button></div>
-  <div class="lang"><div class="seg" id="langs" role="group" aria-label="Idioma de la carta"><button data-l="en">EN</button><button data-l="es">ES</button><button data-l="ja">JP</button></div><p id="pNote"></p></div>
+  <div class="head"><img id="pImg" alt=""><div class="who"><h1 id="pName"></h1><p id="pMeta"></p></div>
+    <div class="seg" id="langs" role="group" aria-label="Idioma de la carta"><button data-l="en">EN</button><button data-l="es">ES</button><button data-l="ja">JP</button></div>
+    <button id="pClose" class="ico" aria-label="Siguiente carta">✕</button></div>
   <div id="pVars" class="chips"></div>
   <div class="nums">
     <div><span>DESDE</span><b id="pLow">—</b></div>
     <div><span>TENDENCIA</span><b id="pTrend">—</b></div>
+    <a id="pPsa" target="_blank" rel="noopener"><span>PSA 10</span><b id="pTen">—</b></a>
     <button class="ask" id="bAsk"><span>PIDEN</span><b id="pAsk"></b></button>
   </div>
-  <p id="pAvg"></p>
-  <div id="verdict" data-v=""></div>
+  <div class="foot2"><p id="pAvg"></p><div id="verdict" data-v="" role="status"></div></div>
+  <p id="pNote" class="info"></p><p id="pTenNote" class="info"></p>
 </section>
 <section id="pad" hidden aria-label="Precio que piden"><div id="keys"></div><div class="row"><button id="bNext">Seguir escaneando</button><button id="bSave">Guardar</button></div></section>
 
@@ -73,9 +75,11 @@
   <div class="bar"><h2>Ajustes</h2><button class="ico close" aria-label="Cerrar">✕</button></div>
   <label class="opt">Comprar si piden como máximo el <span><input id="sPct" type="number" inputmode="numeric" min="1" max="100" step="1"> %</span></label>
   <p class="hint">De la tendencia de Cardmarket.</p>
+  <label class="opt">Clave de PokeInvest <input id="sKey" class="key" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="pk_live_…"></label>
+  <p class="hint">Opcional: muestra el valor real de venta en PSA 10. Es gratis, sin tarjeta, y da 1.000 consultas al mes. Se guarda solo en este móvil. <a href="https://www.pokeinvest.io/data-api/free" target="_blank" rel="noopener">Conseguir clave</a></p>
   <label class="opt" id="camRow" hidden>Cámara <select id="sCam"></select></label>
   <p class="hint" id="sInfo"></p>
-  <p class="hint">Precios: guía diaria de Cardmarket a través de TCGdex. App de fans sin relación con Nintendo, The Pokémon Company, Cardmarket ni PSA.</p>
+  <p class="hint">Precios: guía diaria de Cardmarket a través de TCGdex. PSA 10: mediana de ventas cerradas, <a href="https://www.pokeinvest.io" target="_blank" rel="noopener">Prices by PokeInvest</a>. App de fans sin relación con Nintendo, The Pokémon Company, Cardmarket, PSA ni PokeInvest.</p>
 </section>
 
 <div id="toast" role="alert"></div>

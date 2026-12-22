@@ -1,13 +1,13 @@
 import { canvas, CARD_RATIO } from './vision.js';
 import { warp } from './see.js';
-import { loadIndex, refreshSets, fetchPrice, getIndex, cardRef, numLabel, LANGS, LANG_LABEL, normNum, jaTwins, byId, langWords } from './data.js';
+import { loadIndex, refreshSets, fetchPrice, fetchPsa, getIndex, cardRef, numLabel, LANGS, LANG_LABEL, normNum, jaTwins, byId, langWords } from './data.js';
 import { initOCR, ocrFiles, ocrReady, ocr, readFrame, decide, textLang, TEXT_ZONES, Votes } from './reader.js';
 import { search, codeScore, wordHits } from './match.js';
 import { colAll, colPut, colDel, colPutAll } from './db.js';
 import { analizadores } from './extras.js';
 
 const $ = id => document.getElementById(id), LS = localStorage;
-const eur = n => n == null ? '—' : n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+const num2 = n => n.toLocaleString('es-ES', n >= 1000 ? { maximumFractionDigits: 0, useGrouping: 'always' } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur = n => n == null ? '—' : num2(n) + ' €';
 const st = { west: LS.west === 'en' ? 'en' : 'es', lg: null, pct: Math.min(100, Math.max(1, +LS.pct || 80)), card: null, vars: [], vi: 0, ask: '', shot: '', busy: false, track: null, res: null, skip: null, pinned: false };
 const video = $('video'), votes = new Votes();
 let track, lastPsa = '';
@@ -183,7 +183,7 @@ function settle(force) {
 /** Cambia EN↔ES sin tocar el precio ni lo que ya has escrito. */
 function swapLang(l) {
   const same = getIndex(l)?.sets.find(s => s.id === st.card.set), k = same?.m.get(normNum(st.card.num)); if (!k) return false;
-  st.card = cardRef(l, same, k); st.west = LS.west = l; const t = live.tracks.get(st.track); if (t?.card) t.card = st.card; header(); return true;
+  st.card = cardRef(l, same, k); st.west = LS.west = l; const t = live.tracks.get(st.track); if (t?.card) t.card = st.card; header(); psa10(); return true;
 }
 const canvasShot = c => { const s = canvas(180, 180 * CARD_RATIO); const x = s.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, s.width, s.height); return s.toDataURL('image/jpeg', .72); };
 
@@ -197,7 +197,7 @@ const setPsa = (a, n) => { a.href = 'https://www.psacard.com/cert/' + n; a.textC
 
 /* ---------- panel ---------- */
 function header() {
-  const c = st.card; $('pName').textContent = c.name; $('pMeta').textContent = [c.setName, numLabel(c), LANG_LABEL[c.lang]].join(' · ');
+  const c = st.card; $('pName').textContent = c.name; $('pMeta').textContent = [numLabel(c), c.setName].join(' · ');
   $('pNote').textContent = $('langs').dataset.auto === 'duda' ? 'idioma sin confirmar: el precio es el mismo en EN y ES' : c.lang === 'es' ? 'precio general, no específico del español' : ''; langUI(c.lang);
 }
 async function show(c, keep) {
@@ -217,10 +217,28 @@ function paint() {
   $('pLow').textContent = st.load ? '…' : eur(p?.low); $('pTrend').textContent = st.load ? '…' : eur(t);
   $('pTrend').className = has && t ? (t > a ? 'up' : t < a ? 'down' : '') : '';
   $('pAsk').textContent = st.ask ? st.ask + ' €' : '';
-  $('pAvg').textContent = st.load ? '' : p ? [`media 30 d ${eur(p.avg30)}`, `7 d ${eur(p.avg7)}`, `1 d ${eur(p.avg1)}`].join(' · ') + (st.old ? ` · sin conexión, precio del ${new Date(st.old).toLocaleDateString('es-ES')}` : '') : '';
+  $('pAvg').textContent = st.load ? '' : p ? 'Media ' + [[30, p.avg30], [7, p.avg7], [1, p.avg1]].map(([d, v]) => `${d} d ${v == null ? '—' : num2(v)}`).join(' · ') + ' €' + (st.old ? ` · sin conexión, precio del ${new Date(st.old).toLocaleDateString('es-ES')}` : '') : '';
   V.dataset.v = ''; V.textContent = '';
   if (!st.load) { if (st.fail) V.textContent = 'Sin conexión'; else if (!t) V.textContent = 'Sin precio'; else if (st.res) V.textContent = has ? 'Confirmando edición…' : ''; else if (has) { const si = compensa(a, t, st.pct); V.dataset.v = si ? 'si' : 'no'; V.textContent = si ? 'COMPRAR' : 'NO COMPRAR'; } }
   $('pVars').replaceChildren(...(st.vars.length > 1 ? st.vars.map((v, i) => el('button', { textContent: v.label, className: i === st.vi ? 'on' : '', onclick: () => { st.vi = i; paint(); } })) : []));
+  psa10();
+}
+/** Casilla PSA 10. Con clave: mediana de ventas cerradas. Sin clave o si falla: enlace a las ventas terminadas de eBay. Nunca se estima. */
+const ebay = c => {
+  const en = c.lang === 'ja' ? c.ref && byId('en', ...c.ref.split('/').slice(-2)) : byId('en', c.set, c.num), v = st.vars[st.vi]?.label || '';
+  return 'https://www.ebay.com/sch/i.html?' + new URLSearchParams({ _nkw: [(en || c).name, c.num, c.lang === 'ja' ? 'Japanese' : (en || c).setName, /^(Normal|Holo)?$/.test(v) ? '' : v, '"PSA 10"'].filter(Boolean).join(' '), LH_Sold: 1, LH_Complete: 1 });
+};
+function psa10() {
+  const c = st.card, v = st.vars[st.vi], B = $('pTen'), N = $('pTenNote'), k = `${c.key}|${st.vi}|${LS.pokeinvest || ''}`, link = (t = '') => { B.textContent = 'Ventas ↗'; B.className = 'link'; N.textContent = t; $('pPsa').href = ebay(c); };
+  if (st.load || st.res) { st.ten = ''; clearTimeout(st.tenT); B.className = ''; B.textContent = '…'; N.textContent = ''; $('pPsa').href = ebay(c); return; }
+  if (st.ten === k) return; st.ten = k; clearTimeout(st.tenT); link(); if (!LS.pokeinvest || !v?.tcg) return;
+  B.className = ''; B.textContent = '…';
+  st.tenT = setTimeout(async () => {                             // espera a que la carta se quede quieta: cada consulta cuenta
+    let r, bad; try { r = await fetchPsa(v, LS.pokeinvest); } catch (e) { bad = e.status === 401 ? 'PSA 10: clave no válida, revísala en Ajustes' : e.status === 429 ? 'PSA 10: consultas del mes agotadas' : 'PSA 10: fuente no disponible ahora'; }
+    if (st.ten !== k) return; if (bad) return link(bad);
+    $('pPsa').href = r.url || ebay(c); B.textContent = r.usd ? num2(r.usd) + ' $' : 'Sin ventas';
+    N.replaceChildren(r.usd ? `PSA 10: ${r.last ? 'última venta' + (r.date ? ' ' + new Date(r.date).toLocaleDateString('es-ES') : '') : `${r.n} ventas en ${r.days} d`}${c.lang === 'es' ? ', copia en inglés' : ''} · ` : '', el('a', { href: 'https://www.pokeinvest.io', target: '_blank', rel: 'noopener', textContent: 'Prices by PokeInvest' }));
+  }, 700);
 }
 function hide() {
   const t = live.tracks.get(st.track); if (t) st.skip = { k: t.opts[0].key, t: performance.now() };
@@ -266,7 +284,8 @@ const find = () => {
   if (q && !l.length && !cert) $('found').append(el('p', { className: 'empty', textContent: 'Nada encontrado. Prueba con el número y el total, por ejemplo 099/086.' }));
 };
 $('q').oninput = find;
-$('bSet').onclick = () => { $('sPct').value = st.pct; $('sInfo').textContent = LANGS.map(l => getIndex(l) ? `${LANG_LABEL[l]}: ${getIndex(l).sets.length} sets` : '').filter(Boolean).join(' · '); $('set').hidden = false; };
+$('sKey').onchange = () => { const k = $('sKey').value.trim(); if (k) LS.pokeinvest = k; else delete LS.pokeinvest; st.ten = ''; if (st.card) paint(); };
+$('bSet').onclick = () => { $('sPct').value = st.pct; $('sKey').value = LS.pokeinvest || ''; $('sInfo').textContent = LANGS.map(l => getIndex(l) ? `${LANG_LABEL[l]}: ${getIndex(l).sets.length} sets` : '').filter(Boolean).join(' · '); $('set').hidden = false; };
 $('sPct').oninput = () => { const v = Math.round(+$('sPct').value); if (v >= 1 && v <= 100) { st.pct = LS.pct = v; if (st.card) paint(); } };
 $('start').onclick = startCamera;
 $('bTorch').onclick = async () => { cam.torch = !cam.torch; try { await tune(); $('bTorch').classList.toggle('on', cam.torch); } catch { cam.torch = false; toast('Linterna no disponible'); } };
