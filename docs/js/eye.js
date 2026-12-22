@@ -1,5 +1,5 @@
 // Worker: recibe fotogramas pequeños y devuelve las cartas que ve, ya identificadas y seguidas.
-import { SW, SH, setBank, integral, findArt, fit, twins, idOf, artSim } from './art.js';
+import { SW, SH, loadBank, integral, findArt, fit, twins, idOf, artSim } from './art.js';
 import { findQuads, warp, homography, at, center, dist } from './see.js';
 
 const OK = .62, GAP = .09, ART = .8, KEEP = .5;                // parecido mínimo, ventaja sobre la siguiente ilustración, interior del dibujo, y para seguirla
@@ -58,7 +58,7 @@ function frame(F, max) {
   return { cards: tracks.map(t => ({ id: t.id, n: t.n, sim: t.sim, miss: t.miss, quad: t.quad.map(p => [p[0] / F.w, p[1] / F.h]), ids: t.ids })), unknown: unknown.map(q => q.map(p => [p[0] / F.w, p[1] / F.h])), ms: [t1 - t0, performance.now() - t1] };
 }
 onmessage = async ({ data: m }) => {
-  if (m.bank) { try { const [j, b] = await Promise.all([fetch(m.bank + '.json').then(r => r.json()), fetch(m.bank + '.bin').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })]), ids = []; for (const [l, s, ns] of j) for (const n of ns) ids.push([l, s, n]); setBank(ids, b); postMessage({ ready: ids.length }); } catch { postMessage({ failed: true }); } return; }
+  if (m.bank) { try { postMessage({ ready: await loadBank(m.bank, p => postMessage({ progress: p })) }); } catch { postMessage({ failed: true }); } return; }
   if (m.reset) { tracks = []; return; }
   try { postMessage({ seq: m.seq, ...frame({ d: new Uint8ClampedArray(m.buf), w: m.w, h: m.h }, m.max || 3) }); } catch (e) { postMessage({ seq: m.seq, cards: [], unknown: [], error: String(e) }); }
 };

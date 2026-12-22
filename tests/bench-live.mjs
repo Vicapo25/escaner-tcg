@@ -4,7 +4,7 @@ const [dir, real, sh = '0/1', shots] = process.argv.slice(2), [S, T] = sh.split(
 const b = await chromium.launch(), p = await b.newPage(); p.on('pageerror', e => console.log('ERR', e.message)); await p.goto(`http://localhost:${port}/tests/bench.html`);
 const cards = JSON.parse(fs.readFileSync(dir + '/sample.json')).filter((_, i) => i % T === S);
 const out = await p.evaluate(async ([cards, real, S]) => {
-  const w = new Worker('/js/eye.js', { type: 'module' }), ask = (m, tr) => new Promise(ok => { w.onmessage = e => ok(e.data); w.postMessage(m, tr || []); });
+  const w = new Worker('/js/eye.js', { type: 'module' }), ask = (m, tr) => new Promise(ok => { w.onmessage = e => e.data.progress || ok(e.data); w.postMessage(m, tr || []); });
   await ask({ bank: '/data/art' }); const load = s => new Promise((ok, ko) => { const i = new Image; i.onload = () => ok(i); i.onerror = ko; i.src = s; }), W = 432, H = 880, res = [], c = Object.assign(document.createElement('canvas'), { width: W, height: H }), x = c.getContext('2d', { willReadFrequently: true });
   const send = () => { const d = x.getImageData(0, 0, W, H); return ask({ seq: 1, w: W, h: H, max: 3, buf: d.data.buffer }, [d.data.buffer]); };
   const run = async (name, want, draw, n = 6) => { w.postMessage({ reset: 1 }); let r, ms = [], first = 0; for (let i = 0; i < n; i++) { draw(i); const t = performance.now(); r = await send(); ms.push(Math.round(performance.now() - t)); if (r.error) throw Error(r.error); if (!first && want.length && r.cards.length >= want.length) first = i + 1; }

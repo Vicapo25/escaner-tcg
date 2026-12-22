@@ -1,7 +1,7 @@
 // Reconoce la carta por su ilustración, sin leer texto. Aguanta desenfoque y mal encuadre.
 // Cada carta es una huella de 10×12 celdas RGB (360 bytes) en data/art.bin; todo ocurre en el móvil.
-export const GW = 10, GH = 12, DIM = GW * GH * 3, SW = 90, SH = 126;
-const X0 = .08, X1 = .92, Y0 = .08, Y1 = .86, SC = 420;
+export const GW = 10, GH = 12, DIM = GW * GH * 3, SW = 90, SH = 126, BYTES = DIM / 2;
+const X0 = .08, X1 = .92, Y0 = .08, Y1 = .86;
 
 /** Sumas acumuladas de una carta RGBA de SW×SH, para promediar cualquier rectángulo al instante. */
 export function integral(d) {
@@ -28,7 +28,11 @@ export function vec(I, z = 1, dx = 0, dy = 0, gw = GW, gh = GH, raw = false) {
   if (raw) return v;
   let q = 0; for (const a of v) q += a * a; q = Math.sqrt(q) || 1; for (let i = 0; i < v.length; i++) v[i] /= q; return v;
 }
-export const pack = v => Int8Array.from(v, a => Math.max(-127, Math.min(127, Math.round(a * SC))));
+/** Huella en 4 bits por valor. La escala no importa: al cargar se normaliza. */
+export function pack(v) {
+  let q = 0; for (const a of v) q += a * a; const k = 7 / (2.6 * Math.sqrt(q / v.length) || 1), o = new Uint8Array(BYTES), z = a => Math.max(-7, Math.min(7, Math.round(a * k))) + 8;
+  for (let i = 0; i < BYTES; i++) o[i] = z(v[i * 2]) << 4 | z(v[i * 2 + 1]); return o;
+}
 
 /** Contraste local: cada celda menos la media de su entorno 3×3. Quita sombras, tono de luz y brillos suaves. */
 function local(v, o, ch, out, p, skip) {
@@ -49,7 +53,8 @@ function query(I, z, dx, dy, color) {
 let bank;
 /** ids: [[lang, set, num], …] en el mismo orden que las huellas. */
 export function setBank(ids, bytes) {
-  const n = ids.length, f = new Int8Array(bytes), F = new Int8Array(n * DIM), inv = new Float32Array(n), c = new Int8Array(n * NL), t = new Float32Array(DIM), l = new Float32Array(NL), tl = new Float32Array(NL), cinv = new Float32Array(n);
+  const n = ids.length, f = new Int8Array(n * DIM), F = new Int8Array(n * DIM), inv = new Float32Array(n), c = new Int8Array(n * NL), t = new Float32Array(DIM), l = new Float32Array(NL), tl = new Float32Array(NL), cinv = new Float32Array(n);
+  for (let i = 0; i < n * BYTES; i++) { f[i * 2] = (bytes[i] >> 4) - 8; f[i * 2 + 1] = (bytes[i] & 15) - 8; }
   for (let i = 0; i < n; i++) {
     let k = local(f, i * DIM, 3, t, 0), q = 0; for (let j = 0, o = i * DIM; j < DIM; j++) q += (F[o + j] = Math.max(-127, Math.min(127, Math.round(t[j] * k * 500)))) ** 2; inv[i] = 1 / (Math.sqrt(q) || 1);
     k = local(luma(f, i * DIM, l), 0, 1, tl, 0); q = 0; for (let j = 0, o = i * NL; j < NL; j++) q += (c[o + j] = Math.max(-127, Math.min(127, Math.round(tl[j] * k * 300)))) ** 2; cinv[i] = 1 / (Math.sqrt(q) || 1);
@@ -83,6 +88,13 @@ export function twins(i, min = .72) {
   const { n, F, inv } = bank, out = [], o = i * DIM;
   for (let j = 0, p = 0; j < n; j++, p += DIM) { let s = 0; for (let a = 0; a < DIM; a++) s += F[o + a] * F[p + a]; s *= inv[i] * inv[j]; if (s >= min || j === i) out.push({ i: j, same: s }); }
   return out.sort((a, b) => b.same - a.same);
+}
+/** Descarga el índice en trozos, con reintentos si alguno se atasca. */
+export async function loadBank(base, onProgress = () => {}) {
+  const get = async (u, kind) => { for (let t = 0; ; t++) { const c = new AbortController(), x = setTimeout(() => c.abort(), 9000 + t * 9000); try { const r = await fetch(u, { signal: c.signal }); if (!r.ok) throw Error('HTTP ' + r.status); return await r[kind](); } catch (e) { if (t >= 4) throw e; } finally { clearTimeout(x); } } };
+  const m = await get(base + '.json', 'json'), ids = [], parts = Array(m.parts); for (const [l, s, ns] of m.sets) for (const n of ns) ids.push([l, s, n]); let next = 0, done = 0;
+  await Promise.all([0, 1, 2].map(async () => { while (next < m.parts) { const k = next++; parts[k] = new Uint8Array(await get(`${base}-${k}.bin`, 'arrayBuffer')); onProgress(++done / m.parts); } }));
+  const all = new Uint8Array(ids.length * BYTES); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; } if (o !== all.length) throw Error('índice incompleto'); setBank(ids, all); return ids.length;
 }
 export const idOf = i => bank.ids[i];
 

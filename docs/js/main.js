@@ -54,7 +54,7 @@ const HINT = 'Apunta a una o varias cartas';
 const small = canvas(432, 880), sx = small.getContext('2d', { willReadFrequently: true }), full = canvas(2, 2), fx = full.getContext('2d');
 const live = { ready: false, busy: false, seq: 0, tracks: new Map(), unknown: [], sent: 0, prim: null, since: 0 };
 let eye;
-const startEye = () => new Promise((ok, ko) => { eye = new Worker('js/eye.js', { type: 'module' }); eye.onerror = ko; eye.onmessage = ({ data: m }) => { if (m.ready) { live.ready = true; ok(); } else if (m.failed) ko(Error('índice')); else seen(m); }; eye.postMessage({ bank: new URL('data/art', document.baseURI).href }); });
+const startEye = () => new Promise((ok, ko) => { eye = new Worker('js/eye.js', { type: 'module' }); eye.onerror = ko; eye.onmessage = ({ data: m }) => { if (m.progress) { if (!st.card) say(`Descargando índice… ${Math.round(m.progress * 100)} %`); } else if (m.ready) { live.ready = true; ok(); } else if (m.failed) ko(Error('índice')); else seen(m); }; eye.postMessage({ bank: new URL('data/art', document.baseURI).href }); });
 /** Zona del vídeo que se ve en pantalla. */
 const view = () => { const vw = video.videoWidth, vh = video.videoHeight, k = Math.max(innerWidth / vw, innerHeight / vh), w = innerWidth / k, h = innerHeight / k; return [(vw - w) / 2, (vh - h) / 2, w, h]; };
 const needText = () => ocrReady() && !st.ask && (st.res || st.lg || !live.tracks.size && live.unknown.length || live.psa > 0);
@@ -201,13 +201,13 @@ function header() {
   $('pNote').textContent = $('langs').dataset.auto === 'duda' ? 'idioma sin confirmar: el precio es el mismo en EN y ES' : c.lang === 'es' ? 'precio general, no específico del español' : ''; langUI(c.lang);
 }
 async function show(c, keep) {
-  const my = st.card = c; st.vars = []; st.vi = 0; if (!keep) st.ask = ''; say('');
+  const my = st.card = c; st.vars = []; st.vi = 0; st.fail = false; if (!keep) st.ask = ''; say('');
   st.lg = null; if (!keep) st.res = null; $('langs').dataset.auto = ''; header();
   $('pImg').onerror = null;
   $('pImg').src = c.img || !st.shot && c.ref ? (c.img || c.ref) + '/low.webp' : st.shot || 'icons/icon-192.png'; $('pImg').onerror = () => { $('pImg').onerror = null; $('pImg').src = st.shot || 'icons/icon-192.png'; };
   $('panel').hidden = false; st.load = true; paint();
   try { const p = await fetchPrice(c); if (st.card?.set + st.card?.num !== my.set + my.num) return; st.vars = p.variants; st.old = p.viejo && p.t; } catch { if (st.card?.set + st.card?.num !== my.set + my.num) return; st.fail = true; }
-  st.load = false; paint(); st.fail = false;
+  st.load = false; paint();
 }
 const price = () => st.vars[st.vi]?.price || null;
 const askN = () => st.ask ? parseFloat(st.ask.replace(',', '.')) : NaN;
@@ -302,7 +302,7 @@ $('fImp').onchange = async () => {
 };
 
 /* ---------- arranque ---------- */
-say('Preparando… (la primera vez descarga el índice)'); startCamera(); draw();
+say('Preparando…'); startCamera(); draw();
 (async () => {
   const text = initOCR().catch(() => {});                      // el texto solo afina: el visor no espera por él
   try { await Promise.all([...LANGS.map(loadIndex), startEye()]); if (!st.card) say(HINT); document.documentElement.dataset.visor = 'listo'; }
@@ -316,7 +316,7 @@ async function offline() {
   try {
     await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller) await new Promise(r => { navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }); setTimeout(r, 4000); });
-    for (const u of ocrFiles()) await fetch(u);
+    for (const u of [...ocrFiles(), ...Array.from({ length: (await (await fetch('data/art.json')).json()).parts }, (_, i) => `data/art-${i}.bin`)]) await fetch(u);
     document.documentElement.dataset.offline = 'listo';
   } catch { /* sin copia: la app sigue funcionando con red */ }
 }

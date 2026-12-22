@@ -4,7 +4,7 @@ const [dir, real, N = 98] = process.argv.slice(2), { s, port } = await serve({ '
 const b = await chromium.launch(), p = await b.newPage(); p.on('pageerror', e => console.log('ERR', e.message)); await p.goto(`http://localhost:${port}/tests/bench.html`);
 const cards = JSON.parse(fs.readFileSync(dir + '/sample.json')).slice(0, +N);
 const out = await p.evaluate(async ([cards, real]) => {
-  const A = await import('/js/art.js'), V = await import('/js/vision.js'); const t0 = performance.now(); const [m, bin] = await Promise.all([fetch('/data/art.json').then(r => r.json()), fetch('/data/art.bin').then(r => r.arrayBuffer())]); const ids = []; for (const [l, st, ns] of m) for (const n of ns) ids.push([l, st, n]); A.setBank(ids, bin); const load0 = performance.now() - t0;
+  const A = await import('/js/art.js'), V = await import('/js/vision.js'); const t0 = performance.now(); await A.loadBank('/data/art'); const load0 = performance.now() - t0;
   const load = s => new Promise((ok, ko) => { const i = new Image; i.onload = () => ok(i); i.onerror = ko; i.src = s; }), res = [];
   if (real) { const i = await load(real), c = V.canvas(i.naturalWidth, i.naturalHeight); c.getContext('2d').drawImage(i, 0, 0); const t = performance.now(), r = A.findArt(A.integral(c), 8); res.push({ f: 'REAL', ms: performance.now() - t, r }); }
   let seed = 5; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, G = 966, GH = G * V.CARD_RATIO;
