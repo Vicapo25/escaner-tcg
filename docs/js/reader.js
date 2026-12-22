@@ -3,9 +3,12 @@ import { numberLines, codeBox, similarity, grayRegion, grayCanvas } from './visi
 import { parseNumber, candidates } from './match.js';
 
 let worker;
+const SIMD = () => { try { return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])); } catch { return false; } };
+/** Archivos del lector que usa este móvil. */
+export const ocrFiles = () => ['tesseract.min.js', 'worker.min.js', `tesseract-core${SIMD() ? '-simd' : ''}-lstm.wasm.js`, 'eng.traineddata.gz'].map(f => new URL('vendor/' + f, document.baseURI).href);
 export async function initOCR(onProgress) {
   const base = new URL('vendor', document.baseURI).href;
-  worker = await Tesseract.createWorker('eng', 1, { workerPath: base + '/worker.min.js', corePath: base, langPath: base, gzip: true, workerBlobURL: false, logger: m => onProgress?.(m) });
+  worker = await Tesseract.createWorker('eng', 1, { workerPath: base + '/worker.min.js', corePath: ocrFiles()[2], langPath: base, gzip: true, workerBlobURL: false, logger: m => onProgress?.(m) });
 }
 export const ocrReady = () => !!worker;
 export async function ocr(c, psm, whitelist = '') {

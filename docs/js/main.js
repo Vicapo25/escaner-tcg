@@ -1,6 +1,6 @@
 import { canvas, CARD_RATIO, grayRegion } from './vision.js';
 import { loadIndex, refreshSets, fetchPrice, getIndex, cardRef, numLabel, LANGS, LANG_LABEL, normNum } from './data.js';
-import { initOCR, ocrReady, ocr, readFrame, decide, textLang, TEXT_ZONES, Votes } from './reader.js';
+import { initOCR, ocrFiles, ocrReady, ocr, readFrame, decide, textLang, TEXT_ZONES, Votes } from './reader.js';
 import { search } from './match.js';
 import { colAll, colPut, colDel, colPutAll } from './db.js';
 import { analizadores } from './extras.js';
@@ -217,15 +217,24 @@ $('fImp').onchange = async () => {
 
 /* ---------- arranque ---------- */
 layout(); say('Preparando…');
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 startCamera();
 (async () => {
   try {
-    await Promise.all(LANGS.map(loadIndex));
-    await initOCR(m => { if (m.status.startsWith('loading') && !st.card) say('Descargando lector (solo la primera vez)…'); });
+    await Promise.all([...LANGS.map(loadIndex), initOCR(m => { if (m.status.startsWith('loading') && !st.card) say('Descargando lector (solo la primera vez)…'); })]);
     if (!st.card) say('Coloca la carta en el marco');
   } catch (e) { say('El lector no ha podido cargarse. Usa «Buscar a mano».'); }
+  setTimeout(offline, 1500);
   LANGS.reduce((p, l) => p.then(() => refreshSets(l)).catch(() => {}), Promise.resolve());
   for (;;) { try { await tick(); } catch (e) { console.warn(e); } await new Promise(r => setTimeout(r, st.card ? 500 : 90)); }
 })();
+/** Copia para usar sin conexión: se hace cuando ya se puede escanear, para no frenar el arranque. */
+async function offline() {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) await new Promise(r => { navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }); setTimeout(r, 4000); });
+    for (const u of ocrFiles()) await fetch(u);
+    document.documentElement.dataset.offline = 'listo';
+  } catch { /* sin copia: la app sigue funcionando con red */ }
+}
 void analizadores;                                             // reservado para los módulos futuros

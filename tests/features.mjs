@@ -38,7 +38,7 @@ await p.setInputFiles('#fImp', file); await p.waitForFunction(() => document.que
 await p.setInputFiles('#fImp', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') }); await p.waitForTimeout(300); ok('archivo inválido avisado', (await T('toast')).includes('no es una copia')); await p.click('#col .close');
 await p.click('#bSet'); await p.fill('#sPct', '70'); await p.click('#set .close'); await find('en', 'BLK 99'); await tap(f(lim)); ok('70 % en ajustes cambia el veredicto', await T('verdict') === 'NO COMPRAR'); await p.click('#pClose');
 await p.reload(); await p.waitForFunction(() => document.getElementById('status').textContent.startsWith('Coloca'), null, { timeout: 30000 }); ok('ajustes recordados', await p.evaluate(() => localStorage.pct === '70'));
-await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await p.waitForFunction(() => document.getElementById('status').textContent.startsWith('Coloca'), null, { timeout: 30000 });
+await p.waitForSelector('html[data-offline=listo]', { state: 'attached', timeout: 20000 });
 await x.setOffline(true); s.close(); s.closeAllConnections?.(); await p.reload(); await p.waitForFunction(() => document.getElementById('status').textContent.startsWith('Coloca'), null, { timeout: 30000 }).catch(() => {}); ok('abre y lee sin conexión', (await T('status')).startsWith('Coloca'), await T('status'));
 await find('en', 'BLK 99'); ok('sin red: precio guardado', (await T('pTrend')).includes('€'), await T('pTrend')); await p.click('#pClose'); await find('en', 'BLK 98'); ok('sin red y sin copia: no inventa', await T('verdict') === 'Sin conexión', await T('verdict'));
 await b.close(); console.log(fails ? fails + ' fallos' : 'todo bien'); process.exit(fails ? 1 : 0);
