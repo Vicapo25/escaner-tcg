@@ -78,3 +78,19 @@ export async function fetchPrice(ref) {
     kvSet(k, { v, t }); return { variants: v, t };
   } catch (e) { if (saved) return { variants: saved.v, t: saved.t, viejo: true }; throw e; }
 }
+
+let back;
+/** Cartas japonesas sin imagen propia cuya ilustración es la de esta carta inglesa. */
+export function jaTwins(set, num) {
+  if (!back) { back = new Map(); for (const [js, m] of Object.entries(art)) for (const [n, p] of Object.entries(m)) { const k = p.split('/').slice(-2).join('/'); (back.get(k) || back.set(k, []).get(k)).push([js, n]); } }
+  const ix = index.ja; if (!ix) return []; return (back.get(set + '/' + num) || []).map(([js, n]) => { const s = ix.sets.find(x => x.id === js), c = s?.m.get(normNum(n)); return c && cardRef('ja', s, c); }).filter(Boolean);
+}
+export const byId = (lang, set, num) => { const s = index[lang]?.sets.find(x => x.id === set), c = s?.m.get(normNum(num)); return c ? cardRef(lang, s, c) : null; };
+
+const wordsOf = c => new Set([...(c.attacks || []), ...(c.abilities || [])].flatMap(a => [a.name, a.effect]).concat(c.effect, c.trainerType).filter(Boolean).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z]+/).filter(w => w.length > 4));
+/** Palabras impresas que solo salen en la versión inglesa o solo en la española de una carta. */
+export async function langWords(set, num) {
+  const k = `txt-${set}|${num}`, saved = await kvGet(k); if (saved) return saved;
+  const [en, es] = (await Promise.all(['en', 'es'].map(l => getJSON(`${API}/${l}/cards/${encodeURIComponent(set)}-${encodeURIComponent(num)}`, 9000)))).map(wordsOf), out = { en: [...en].filter(w => !es.has(w)).slice(0, 40), es: [...es].filter(w => !en.has(w)).slice(0, 40) };
+  if (out.en.length && out.es.length) kvSet(k, out); return out;
+}

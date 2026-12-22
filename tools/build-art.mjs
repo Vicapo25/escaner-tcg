@@ -1,0 +1,9 @@
+// Genera docs/data/art.{json,bin}: node tools/build-art.mjs <urls.json [[lang,set,num,url]…]> <carpeta con N.webp>
+import { chromium, serve, ROOT } from '../tests/lib.mjs'; import fs from 'fs';
+const [uf, dir, out = ROOT + '/docs/data'] = process.argv.slice(2), all = JSON.parse(fs.readFileSync(uf)).map((u, i) => [...u, i]).filter(u => fs.existsSync(`${dir}/${u[4]}.webp`)), N = 4;
+const { s, port } = await serve({ '/': ROOT + '/docs', '/low/': dir, '/tests/': ROOT + '/tests' }), b = await chromium.launch(), parts = [];
+await Promise.all(Array.from({ length: N }, async (_, k) => { const p = await b.newPage(); await p.goto(`http://localhost:${port}/tests/bench.html`); const mine = all.filter((_, i) => i % N === k), res = [];
+  for (let i = 0; i < mine.length; i += 400) { const b64 = await p.evaluate(async ids => { const A = await import('/js/art.js'), buf = new Uint8Array(ids.length * A.DIM); await Promise.all(ids.map(async (id, j) => { try { const im = await createImageBitmap(await (await fetch(`/low/${id}.webp`)).blob()); buf.set(new Uint8Array(A.pack(A.vec(A.integral(A.shrink(im)))).buffer), j * A.DIM); im.close(); } catch { /* huella vacía */ } })); let t = ''; for (let q = 0; q < buf.length; q += 8192) t += String.fromCharCode(...buf.subarray(q, q + 8192)); return btoa(t); }, mine.slice(i, i + 400).map(u => u[4])); res.push(Buffer.from(b64, 'base64')); }
+  parts[k] = Buffer.concat(res); }));
+const D = 360, bin = Buffer.alloc(all.length * D), meta = []; all.forEach((u, i) => { parts[i % N].copy(bin, i * D, Math.floor(i / N) * D, (Math.floor(i / N) + 1) * D); const l = meta.at(-1); l && l[0] === u[0] && l[1] === u[1] ? l[2].push(u[2]) : meta.push([u[0], u[1], [u[2]]]); });
+fs.writeFileSync(out + '/art.bin', bin); fs.writeFileSync(out + '/art.json', JSON.stringify(meta)); console.log(all.length, 'huellas', (bin.length / 1e6).toFixed(1), 'MB'); await b.close(); s.close();

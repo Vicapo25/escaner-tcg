@@ -18,9 +18,11 @@
 </head>
 <body>
 <video id="video" playsinline muted autoplay></video>
-<div id="guide" aria-hidden="true"><i></i></div>
+<canvas id="lines" aria-hidden="true"></canvas>
+<div id="tags"></div>
 
 <header id="top">
+  <p id="live"><i></i><b>Escáner</b><span id="count"></span></p>
   <div class="tools">
     <button id="bZoom" class="ico" hidden aria-label="Zoom">1×</button>
     <button id="bTorch" class="ico" hidden aria-label="Linterna">☀</button>
@@ -44,13 +46,12 @@
   <div class="nums">
     <div><span>DESDE</span><b id="pLow">—</b></div>
     <div><span>TENDENCIA</span><b id="pTrend">—</b></div>
-    <div class="ask"><span>PIDEN</span><b id="pAsk"></b></div>
+    <button class="ask" id="bAsk"><span>PIDEN</span><b id="pAsk"></b></button>
   </div>
   <p id="pAvg"></p>
   <div id="verdict" data-v=""></div>
-  <div id="keys"></div>
-  <button id="bSave">Guardar</button>
 </section>
+<section id="pad" hidden aria-label="Precio que piden"><div id="keys"></div><div class="row"><button id="bNext">Seguir escaneando</button><button id="bSave">Guardar</button></div></section>
 
 <section id="choose" class="sheet" hidden aria-label="Elegir carta"><div class="bar"><h2>¿Cuál es?</h2><button class="ico close" aria-label="Cerrar">✕</button></div><div class="results" id="chooseList"></div></section>
 
@@ -72,6 +73,7 @@
   <div class="bar"><h2>Ajustes</h2><button class="ico close" aria-label="Cerrar">✕</button></div>
   <label class="opt">Comprar si piden como máximo el <span><input id="sPct" type="number" inputmode="numeric" min="1" max="100" step="1"> %</span></label>
   <p class="hint">De la tendencia de Cardmarket.</p>
+  <label class="opt" id="camRow" hidden>Cámara <select id="sCam"></select></label>
   <p class="hint" id="sInfo"></p>
   <p class="hint">Precios: guía diaria de Cardmarket a través de TCGdex. App de fans sin relación con Nintendo, The Pokémon Company, Cardmarket ni PSA.</p>
 </section>

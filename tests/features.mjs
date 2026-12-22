@@ -1,5 +1,6 @@
 import { chromium, serve, ROOT } from './lib.mjs'; import { execFileSync } from 'child_process'; import fs from 'fs'; import os from 'os';
-const O = process.argv[2], { s, port } = await serve({ '/': ROOT + '/docs' }); let fails = 0;
+// node tests/features.mjs <carpeta de salida> <carta EN Larvesta BLK 099 .webp>
+const O = process.argv[2], CARD = process.argv[3], { s, port } = await serve({ '/': ROOT + '/docs' }); let fails = 0;
 const ok = (n, c, x = '') => { if (!c) fails++; console.log(c ? 'OK  ' : 'FALLA', n, x); };
 // etiqueta PSA simulada encima del marco
 const psa = `${os.tmpdir()}/psa.png`, y = `${os.tmpdir()}/psa.y4m`;
@@ -10,15 +11,16 @@ f=subprocess.run("fc-list | grep 'DejaVuSans-Bold.ttf' | cut -d: -f1 | head -1",
 im=Image.new('RGB',(1440,2560),'#3a3a3a');d=ImageDraw.Draw(im);d.rectangle((180,250,1260,440),fill='white',outline='#c8102e',width=14)
 F=ImageFont.truetype(f,38);d.text((210,275),'2025 POKEMON BLK EN',font=F,fill='black');d.text((210,325),'LARVESTA',font=F,fill='black');d.text((210,375),'ILLUSTRATION RARE',font=F,fill='black')
 d.text((1230,275),'#099',font=F,fill='black',anchor='ra');d.text((1230,325),'GEM MT 10',font=F,fill='black',anchor='ra');d.text((1230,375),'118273645',font=F,fill='black',anchor='ra')
-im.save('${psa}')`]);
+c=Image.open('${CARD}').convert('RGB').resize((945,1320),Image.LANCZOS);im.paste(c,(247,500));im.save('${psa}')`]);
 execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-loop', '1', '-i', psa, '-frames:v', '4', '-pix_fmt', 'yuv420p', y]);
 const b = await chromium.launch({ proxy: { server: process.env.HTTPS_PROXY, bypass: 'localhost' }, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=' + y] });
 const x = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, permissions: ['camera'], acceptDownloads: true });
 await x.addInitScript(() => { const g = MediaDevices.prototype.getUserMedia; MediaDevices.prototype.getUserMedia = function () { return g.call(this, { video: { width: 1440, height: 2560 } }); }; });
 const p = await x.newPage(); p.on('pageerror', e => ok('sin errores JS', false, e.message)); await p.goto(`http://localhost:${port}/`);
-await p.waitForFunction(() => document.getElementById('status').textContent.startsWith('Coloca'), null, { timeout: 30000 });
+await p.waitForFunction(() => document.documentElement.dataset.visor === 'listo', null, { timeout: 30000 });
 await p.waitForSelector('#psa:not([hidden])', { timeout: 15000 }).catch(() => {});
 ok('PSA leído de la etiqueta (simulada)', await p.getAttribute('#psa', 'href') === 'https://www.psacard.com/cert/118273645', await p.getAttribute('#psa', 'href'));
+await p.waitForFunction(() => document.getElementById('pMeta').textContent.includes('099/086')); ok('carta del slab reconocida', true, await p.textContent('#pMeta')); await p.click('#pClose');
 const T = id => p.textContent('#' + id), tap = async t => { for (const k of t) await p.locator('#keys button', { hasText: k }).first().click(); }, price = () => p.waitForFunction(() => document.getElementById('pTrend').textContent !== '…', null, { timeout: 12000 });
 const find = async (lang, q) => { await p.click('#bFind'); await p.fill('#q', q); await p.locator('#found button', { hasText: lang === 'ja' ? 'JP' : 'EN/ES' }).first().click(); await price(); if (lang !== 'ja') await p.click(`#langs [data-l=${lang}]`); };
 await p.click('#bFind'); await p.fill('#q', '118273645'); ok('PSA a mano', (await p.getAttribute('#qPsa', 'href')).endsWith('/118273645')); await p.click('#find .close');
@@ -37,8 +39,8 @@ for (let i = 0; i < 2; i++) { const n = await p.locator('.it').count(), z = p.lo
 await p.setInputFiles('#fImp', file); await p.waitForFunction(() => document.querySelectorAll('.it').length === 2); ok('importar JSON', true);
 await p.setInputFiles('#fImp', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') }); await p.waitForTimeout(300); ok('archivo inválido avisado', (await T('toast')).includes('no es una copia')); await p.click('#col .close');
 await p.click('#bSet'); await p.fill('#sPct', '70'); await p.click('#set .close'); await find('en', 'BLK 99'); await tap(f(lim)); ok('70 % en ajustes cambia el veredicto', await T('verdict') === 'NO COMPRAR'); await p.click('#pClose');
-await p.reload(); await p.waitForFunction(() => document.getElementById('status').textContent.startsWith('Coloca'), null, { timeout: 30000 }); ok('ajustes recordados', await p.evaluate(() => localStorage.pct === '70'));
+await p.reload(); await p.waitForFunction(() => document.documentElement.dataset.visor === 'listo', null, { timeout: 30000 }); ok('ajustes recordados', await p.evaluate(() => localStorage.pct === '70'));
 await p.waitForSelector('html[data-offline=listo]', { state: 'attached', timeout: 20000 });
-await x.setOffline(true); s.close(); s.closeAllConnections?.(); await p.reload(); await p.waitForFunction(() => document.getElementById('status').textContent.startsWith('Coloca'), null, { timeout: 30000 }).catch(() => {}); ok('abre y lee sin conexión', (await T('status')).startsWith('Coloca'), await T('status'));
+await x.setOffline(true); s.close(); s.closeAllConnections?.(); await p.reload(); await p.waitForFunction(() => document.documentElement.dataset.visor === 'listo', null, { timeout: 30000 }).catch(() => {}); ok('abre y lee sin conexión', (await T('status')).startsWith('Apunta') || !(await p.locator('#panel').isHidden()), await T('status'));
 await find('en', 'BLK 99'); ok('sin red: precio guardado', (await T('pTrend')).includes('€'), await T('pTrend')); await p.click('#pClose'); await find('en', 'BLK 98'); ok('sin red y sin copia: no inventa', await T('verdict') === 'Sin conexión', await T('verdict'));
 await b.close(); console.log(fails ? fails + ' fallos' : 'todo bien'); process.exit(fails ? 1 : 0);

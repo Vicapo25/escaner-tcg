@@ -3,14 +3,20 @@ import sys,random
 from PIL import Image,ImageFilter,ImageEnhance
 src,out=sys.argv[1:3];blur,rot,bri,noise=[float(x) for x in (sys.argv[3:7] or [.6,.8,.95,10])]
 W,H=1440,2560;vw,vh=390,844;k=max(vw/W,vh/H)              # misma cuenta que object-fit:cover
-top=64;w=min(vw*.9,(vh-top-120)*63/88,520);h=w*88/63;x=(vw-w)/2;y=top+max(0,(vh-top-120-h)/2)*.4
-cx=((x+w/2)-(vw-W*k)/2)/k;cy=((y+h/2)-(vh-H*k)/2)/k;cw=int(w/k*.97);ch=int(cw*88/63)
-im=Image.open(src).convert('RGB').resize((cw,ch),Image.LANCZOS)
+fw=vw/k;srcs=src.split(',')                               # fw = ancho visible del vídeo
+raw=src.startswith('raw:');cards=[]                       # raw:foto llena la pantalla; a,b,c… reparte varias cartas
+if raw: ph=Image.open(src[4:]).convert('RGB');ph=ph.resize((int(fw),int(fw*ph.height/ph.width)),Image.LANCZOS)
+else:
+    n=len(srcs);cols=1 if n==1 else 2;cw=int(fw*(.6 if n==1 else .4));ch=int(cw*88/63);rows=(n+cols-1)//cols
+    for i,p in enumerate(srcs):
+        cards.append((Image.open(p).convert('RGB').resize((cw,ch),Image.LANCZOS),W/2+((i%cols)-(cols-1)/2)*fw*.47,H*(.56 if n==1 else .52)+((i//cols)-(rows-1)/2)*ch*1.12,rot*(1 if i%2 else -1)*(1+i*.6)))
 fr=[]
 for i in range(3):
-    s=Image.new('RGB',(W,H),(74,59,48));m=Image.new('L',(cw,ch),255)
-    r=im.rotate(rot,expand=True,resample=Image.BICUBIC);rm=m.rotate(rot,expand=True)
-    s.paste(r,(int(cx-r.width/2)+i*2,int(cy-r.height/2)-i),rm)
+    s=Image.new('RGB',(W,H),(74,59,48))
+    if raw: s.paste(ph,(int((W-fw)/2)+i*2,int(H*.05)))
+    for im,cx,cy,a in cards:
+        r=im.rotate(a,expand=True,resample=Image.BICUBIC);rm=Image.new('L',im.size,255).rotate(a,expand=True)
+        s.paste(r,(int(cx-r.width/2)+i*2,int(cy-r.height/2)-i),rm)
     s=ImageEnhance.Brightness(s.filter(ImageFilter.GaussianBlur(blur))).enhance(bri)
     if noise:
         n=Image.effect_noise((W,H),noise).convert('L');s=Image.blend(s,Image.merge('RGB',(n,n,n)),.04)

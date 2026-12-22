@@ -35,9 +35,9 @@ export const TEXT_ZONES = [[.04, .6, .96, .93], [.04, .45, .96, .66], [.03, .015
 /** Puntos de inglés y español en el texto de una zona. El japonés no puntúa en ninguno. */
 export async function textLang(card, zone) {
   const t = await ocr(grayCanvas(grayRegion(card, zone, 1500)), zone[3] < .2 ? '11' : '6');
-  let en = 0, es = 0;
+  let en = 0, es = 0; const junk = t.replace(/[^\p{L}]/gu, '').length;
   for (const w of t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z]+/)) { if (EN.has(w)) en++; else if (ES.has(w)) es++; else if (EN2.has(w)) en += .4; else if (ES2.has(w)) es += .4; }
-  return { en, es };
+  return { en, es, txt: t, junk };
 }
 
 const imgs = new Map();

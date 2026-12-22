@@ -27,6 +27,8 @@ export function codeScore(text, code) {
   for (let i = 1; i <= c.length; i++) { const cur = [i]; for (let j = 1; j <= t.length; j++) cur[j] = Math.min(prev[j - 1] + cost(c[i - 1], t[j - 1]), prev[j] + 1, cur[j - 1] + 1); prev = cur; }
   return Math.max(0, 1 - Math.min(...prev) / c.length);
 }
+/** Cuántas de estas palabras aparecen en el texto, aunque estén algo mal leídas. */
+export const wordHits = (text, words) => { const t = text.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return words.reduce((n, w) => n + (codeScore(t, w) >= (w.length > 6 ? .84 : .93)), 0); };
 /** Idioma impreso junto al código ("BLK EN", "WHT ES"). */
 export function langHint(text) {
   const w = text.toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
