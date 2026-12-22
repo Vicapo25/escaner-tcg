@@ -8,7 +8,7 @@ import { analizadores } from './extras.js';
 
 const $ = id => document.getElementById(id), LS = localStorage;
 const num2 = n => n.toLocaleString('es-ES', n >= 1000 ? { maximumFractionDigits: 0, useGrouping: 'always' } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur = n => n == null ? '—' : num2(n) + ' €';
-const st = { west: LS.west === 'en' ? 'en' : 'es', lg: null, pct: Math.min(100, Math.max(1, +LS.pct || 80)), card: null, vars: [], vi: 0, ask: '', shot: '', busy: false, track: null, res: null, skip: null, pinned: false };
+const st = { west: 'en', lg: null, pct: Math.min(100, Math.max(1, +LS.pct || 80)), card: null, vars: [], vi: 0, ask: '', shot: '', busy: false, track: null, res: null, skip: null, pinned: false };
 const video = $('video'), votes = new Votes();
 let track, lastPsa = '';
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
@@ -183,7 +183,7 @@ function settle(force) {
 /** Cambia EN↔ES sin tocar el precio ni lo que ya has escrito. */
 function swapLang(l) {
   const same = getIndex(l)?.sets.find(s => s.id === st.card.set), k = same?.m.get(normNum(st.card.num)); if (!k) return false;
-  st.card = cardRef(l, same, k); st.west = LS.west = l; const t = live.tracks.get(st.track); if (t?.card) t.card = st.card; header(); psa10(); return true;
+  st.card = cardRef(l, same, k); st.west = l; const t = live.tracks.get(st.track); if (t?.card) t.card = st.card; header(); psa10(); return true;
 }
 const canvasShot = c => { const s = canvas(180, 180 * CARD_RATIO); const x = s.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, s.width, s.height); return s.toDataURL('image/jpeg', .72); };
 
