@@ -7,6 +7,7 @@ PWA estática para escanear cartas de Pokémon TCG (EN / ES / JP) y ver si compe
 - `docs/js/vision.js` localiza y limpia el número · `reader.js` OCR · `match.js` validación contra el índice · `data.js` índice y precios · `extras.js` hueco para UV, pregradeo y avisos.
 - PSA 10: con una clave gratuita de PokeInvest (cada cual la suya, en Ajustes; se guarda solo en el móvil) muestra la mediana de ventas cerradas. Sin clave, enlaza a las ventas terminadas de eBay.
 - Índice de ilustraciones: `tools/fetch-art.mjs` → `tools/fetch-art-extra.mjs` (añade las que TCGdex no tiene y las descarga) → `tools/fetch-art-tcgplayer.mjs` (promos, energías y kits ingleses) → `tools/build-art.mjs`.
+- Desgaste del dorso: `docs/js/wear.js`; prueba de punta a punta en `tests/wear.mjs`.
 - `node tests/real.mjs <salida> <fotos…>` — qué reconoce el visor en fotos reales.
 - `tools/fetch-art.mjs` y `tools/build-art.mjs` regeneran el índice de ilustraciones cuando salen sets nuevos.
 - `tools/build-index.mjs` regenera el índice de cartas. No es obligatorio: la app añade sola los sets nuevos.

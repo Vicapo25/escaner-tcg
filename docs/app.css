@@ -37,3 +37,4 @@ h1{font-size:17px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-
 #toast{position:fixed;z-index:9;left:50%;bottom:calc(var(--sb) + 80px);transform:translateX(-50%);background:#fff;color:#111;font-weight:600;border-radius:12px;padding:12px 18px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90%;text-align:center}#toast.on{opacity:1}
 @media (max-height:720px){#keys button{min-height:40px}}
 @media (min-width:700px){#panel,#pad{left:50%;right:auto;width:460px;transform:translateX(-50%)}}
+.tag{line-height:32px}.tag.worn{border-color:#ff8a3d}.info.worn{color:#ffb27a}

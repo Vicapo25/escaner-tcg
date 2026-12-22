@@ -51,6 +51,8 @@ function query(I, z, dx, dy, color) {
 }
 
 let bank;
+/** Huella del dorso (EN/ES): se busca y se sigue como una carta más. */
+const BACK = 'NGZnZ4d4d4d4iJiJiJqrd2yVh2qVqWmGylmWqFiGNXmFiHiHiIZ4Z3d2h1mHNWVou83eu7mJZ5NYJHNXVoia3uuHhkpT11maNpNHmbvMzLiIVmqYuGp2eKJGZozN3diIZmu73dqqzNVnJGZ4zMqqmZzM7uu7zNmaJGJGZ4mZiIqqu7zNiaRXNGJGJGNXZ4qrzNu8RXNWmId2ZmVoZ4iJiHiGh1NGmXqVmGyliGqWuViGuVdm';
 /** ids: [[lang, set, num], …] en el mismo orden que las huellas. */
 export function setBank(ids, bytes) {
   const n = ids.length, f = new Int8Array(n * DIM), F = new Int8Array(n * DIM), inv = new Float32Array(n), c = new Int8Array(n * NL), t = new Float32Array(DIM), l = new Float32Array(NL), tl = new Float32Array(NL), cinv = new Float32Array(n);
@@ -95,7 +97,8 @@ export async function loadBank(base, onProgress = () => {}) {
   const get = async (u, kind) => { for (let t = 0; ; t++) { const c = new AbortController(), x = setTimeout(() => c.abort(), 9000 + t * 9000); try { const r = await fetch(u, { signal: c.signal }); if (!r.ok) throw Error('HTTP ' + r.status); return await r[kind](); } catch (e) { if (t >= 4) throw e; } finally { clearTimeout(x); } } };
   const m = await get(base + '.json', 'json'), ids = [], parts = Array(m.parts); for (const [l, s, ns] of m.sets) for (const n of ns) ids.push([l, s, n]); let next = 0, done = 0;
   await Promise.all([0, 1, 2].map(async () => { while (next < m.parts) { const k = next++; parts[k] = new Uint8Array(await get(`${base}-${k}.bin`, 'arrayBuffer')); onProgress(++done / m.parts); } }));
-  const all = new Uint8Array(ids.length * BYTES); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; } if (o !== all.length) throw Error('índice incompleto'); setBank(ids, all); return ids.length;
+  const n = ids.length, all = new Uint8Array((n + 1) * BYTES); let o = 0; for (const p of parts) { if (o + p.length > n * BYTES) break; all.set(p, o); o += p.length; } if (o !== n * BYTES) throw Error('índice incompleto');
+  ids.push(['dorso', '', '']); all.set(Uint8Array.from(atob(BACK), c => c.charCodeAt(0)), o); setBank(ids, all); return n;
 }
 export const idOf = i => bank.ids[i];
 
