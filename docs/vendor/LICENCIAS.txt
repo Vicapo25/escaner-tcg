@@ -1,0 +1,3 @@
+tesseract.js y tesseract.js-core: Apache License 2.0 — https://github.com/naptha/tesseract.js
+eng.traineddata (tessdata): Apache License 2.0 — https://github.com/tesseract-ocr/tessdata
+Datos de cartas: TCGdex, licencia MIT — https://github.com/tcgdex/cards-database

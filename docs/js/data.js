@@ -1,0 +1,80 @@
+// Datos de cartas y precios. Única fuente: TCGdex (gratis, sin clave, CORS abierto),
+// que republica la guía de precios diaria de Cardmarket.
+import { kvGet, kvSet } from './db.js';
+export const API = 'https://api.tcgdex.net/v2';
+export const LANGS = ['en', 'es', 'ja'];
+export const LANG_LABEL = { en: 'EN', es: 'ES', ja: 'JP' };
+const index = {}; let art = {};                                    // lang -> { sets, byOfficial }
+
+const arrange = d => { const by = new Map(); for (const s of d.sets) { s.m ??= new Map(s.c.map(c => [normNum(c[0]), c])); (by.get(s.o) || by.set(s.o, []).get(s.o)).push(s); } return { ...d, by }; };
+export const normNum = n => String(n).toUpperCase().replace(/^0+(?=\d)/, '');
+
+export async function loadIndex(lang) {
+  if (index[lang]) return index[lang];
+  const d = await (await fetch(`data/index-${lang}.json`)).json(), extra = (await kvGet('extra-' + lang)) || [];
+  if (lang === 'ja') art = await fetch('data/art-ja.json').then(r => r.json()).catch(() => ({}));
+  const ids = new Set(extra.map(s => s.id));
+  d.sets = [...extra, ...d.sets.filter(s => !ids.has(s.id))];
+  return index[lang] = arrange(d);
+}
+export const getIndex = lang => index[lang];
+
+async function getJSON(u, ms = 12000) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  try { const r = await fetch(u, { signal: c.signal }); if (!r.ok) throw Error('HTTP ' + r.status); return await r.json(); } finally { clearTimeout(t); }
+}
+const shape = (s, t) => { const img = s.cards.find(c => c.image)?.image; return { id: s.id, n: s.name, a: s.abbreviation?.official || '', o: s.cardCount?.official || 0, t, d: s.releaseDate || '', i: img ? img.slice(0, img.lastIndexOf('/')) : '', c: s.cards.map(c => c.image || !img ? [c.localId, c.name] : [c.localId, c.name, 0]) }; };
+
+/** Una vez al día busca sets nuevos o ampliados y los añade, sin republicar la app. */
+export async function refreshSets(lang) {
+  const last = await kvGet('sets-at-' + lang); if (last && Date.now() - last < 864e5) return 0;
+  const d = await loadIndex(lang), list = await getJSON(`${API}/${lang}/sets`);
+  const have = new Map([...d.sets.map(s => [s.id, s.t]), ...(d.skip || [])]);
+  const todo = list.filter(s => have.get(s.id) !== s.cardCount.total).slice(0, 25), fresh = [];
+  for (const s of todo) { const f = await getJSON(`${API}/${lang}/sets/${encodeURIComponent(s.id)}`); if (f.cards?.length && f.serie?.id !== 'tcgp') fresh.push(shape(f, s.cardCount.total)); }
+  if (fresh.length) {
+    const ids = new Set(fresh.map(s => s.id)), old = (await kvGet('extra-' + lang)) || [];
+    await kvSet('extra-' + lang, [...fresh, ...old.filter(s => !ids.has(s.id))].map(({ m, ...s }) => s));
+    d.sets = [...fresh, ...d.sets.filter(s => !ids.has(s.id))]; index[lang] = arrange(d);
+  }
+  await kvSet('sets-at-' + lang, Date.now()); return fresh.length;
+}
+
+/** img = imagen oficial; ref = misma ilustración en inglés, solo para comparar cuando falta la japonesa. */
+export const cardRef = (lang, set, c) => ({ lang, set: set.id, setName: set.n, code: lang === 'ja' ? set.id : set.a, official: set.o, num: c[0], name: c[1], img: c[2] === 0 || !set.i ? '' : `${set.i}/${c[0]}`, ref: lang === 'ja' && art[set.id]?.[c[0]] ? 'https://assets.tcgdex.net/en/' + art[set.id][c[0]] : '', key: `${lang}|${set.id}|${c[0]}` });
+export const numLabel = r => r.official && /^\d+$/.test(r.num) ? `${r.num.padStart(3, '0')}/${String(r.official).padStart(3, '0')}` : r.num;
+
+const FOIL = { pokeball: 'Poké Ball', masterball: 'Master Ball', energy: 'Energía', cosmos: 'Cosmos' };
+const TYPE = { normal: 'Normal', 'básico': 'Normal', holo: 'Holo', reverse: 'Reverse', reversa: 'Reverse' };
+function label(v) {
+  const t = TYPE[v.type] || v.type || 'Normal', st = [].concat(v.stamp || []).map(s => s === '1st-edition' ? '1.ª ed.' : s);
+  return [v.foil ? FOIL[v.foil] || v.foil : t, v.subtype && v.subtype !== 'unlimited' ? v.subtype : '', ...st, v.size && !/^(standard|estándar)$/.test(v.size) ? v.size : ''].filter(Boolean).join(' ');
+}
+const pos = n => typeof n === 'number' && n > 0 ? n : null;
+function price(cm, holo) {
+  if (!cm) return null; const s = holo ? '-holo' : '', o = { low: pos(cm['low' + s]), trend: pos(cm['trend' + s]), avg1: pos(cm['avg1' + s]), avg7: pos(cm['avg7' + s]), avg30: pos(cm['avg30' + s]), at: cm.updated, idProduct: cm.idProduct };
+  return o.trend || o.low ? o : null;
+}
+/** Devuelve [{label, price|null}]. Nunca inventa: si no hay dato, price = null. */
+export function variantsOf(card) {
+  const top = card.pricing?.cardmarket, list = card.variants_detailed || [];
+  if (list.length < 2) return [{ label: list[0] ? label(list[0]) : 'Normal', price: price(top) }];
+  const base = list.find(v => !/^rever/.test(v.type)), baseId = (base?.pricing?.cardmarket || top)?.idProduct, seen = new Set();
+  return list.map(v => {
+    const rev = /^rever/.test(v.type) && !v.foil, cm = v.pricing?.cardmarket;
+    let p;
+    if (rev) p = cm?.idProduct && cm.idProduct !== baseId ? price(cm) || price(cm, true) : price(cm, true);  // reverse comparte ficha: campos "-holo"
+    else p = cm ? (pos(cm.trend) ? price(cm) : v.foil ? price(cm, true) : price(cm)) : v === base ? price(top) : null;
+    return { label: label(v), price: p };
+  }).filter(v => !seen.has(v.label) && seen.add(v.label));
+}
+
+/** Precio del día; si no hay red usa el último guardado y lo marca como `viejo`. */
+export async function fetchPrice(ref) {
+  const k = 'precio-' + ref.key, saved = await kvGet(k);
+  if (saved && Date.now() - saved.t < 36e5) return { variants: saved.v, t: saved.t };
+  try {
+    const c = await getJSON(`${API}/${ref.lang}/cards/${encodeURIComponent(ref.set)}-${encodeURIComponent(ref.num)}`, 9000), v = variantsOf(c), t = Date.now();
+    kvSet(k, { v, t }); return { variants: v, t };
+  } catch (e) { if (saved) return { variants: saved.v, t: saved.t, viejo: true }; throw e; }
+}

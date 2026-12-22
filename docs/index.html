@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Escáner TCG</title>
+<meta name="description" content="Escanea cartas de Pokémon TCG y mira al instante si te compensa comprarlas.">
+<meta name="theme-color" content="#0b0d10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Escáner TCG">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://api.tcgdex.net" crossorigin>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<video id="video" playsinline muted autoplay></video>
+<div id="guide" aria-hidden="true"><i></i></div>
+
+<header id="top">
+  <div class="seg" id="langs" role="group" aria-label="Idioma de la carta">
+    <button data-l="en">EN</button><button data-l="es">ES</button><button data-l="ja">JP</button>
+  </div>
+  <div class="tools">
+    <button id="bZoom" class="ico" hidden aria-label="Zoom">1×</button>
+    <button id="bTorch" class="ico" hidden aria-label="Linterna">☀</button>
+    <button id="bSet" class="ico" aria-label="Ajustes">⚙</button>
+  </div>
+</header>
+
+<p id="status" role="status"></p>
+<a id="psa" hidden target="_blank" rel="noopener"></a>
+<button id="start" hidden>Activar cámara</button>
+
+<nav id="nav">
+  <button id="bFind">Buscar a mano</button>
+  <button id="bCol">Mi colección</button>
+</nav>
+
+<section id="panel" hidden aria-label="Resultado">
+  <div class="head"><img id="pImg" alt=""><div class="who"><h1 id="pName"></h1><p id="pMeta"></p><p id="pNote"></p></div><button id="pClose" class="ico" aria-label="Siguiente carta">✕</button></div>
+  <div id="pVars" class="chips"></div>
+  <div class="nums">
+    <div><span>DESDE</span><b id="pLow">—</b></div>
+    <div><span>TENDENCIA</span><b id="pTrend">—</b></div>
+    <div class="ask"><span>PIDEN</span><b id="pAsk"></b></div>
+  </div>
+  <p id="pAvg"></p>
+  <div id="verdict" data-v=""></div>
+  <div id="keys"></div>
+  <button id="bSave">Guardar</button>
+</section>
+
+<section id="choose" class="sheet" hidden aria-label="Elegir carta"><div class="bar"><h2>¿Cuál es?</h2><button class="ico close" aria-label="Cerrar">✕</button></div><div class="results" id="chooseList"></div></section>
+
+<section id="find" class="sheet" hidden aria-label="Buscar carta">
+  <div class="bar"><h2>Buscar</h2><button class="ico close" aria-label="Cerrar">✕</button></div>
+  <input id="q" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="099/086 · BLK 99 · nombre" aria-label="Número, set o nombre">
+  <a id="qPsa" hidden target="_blank" rel="noopener"></a>
+  <div class="results" id="found"></div>
+</section>
+
+<section id="col" class="sheet" hidden aria-label="Mi colección">
+  <div class="bar"><h2>Mi colección</h2><button class="ico close" aria-label="Cerrar">✕</button></div>
+  <div class="row"><div class="seg" id="colF"><button data-f="">Todas</button><button data-f="en">EN</button><button data-f="es">ES</button><button data-f="ja">JP</button></div><span id="colSum"></span></div>
+  <div id="grid"></div>
+  <div class="row foot"><button id="bExp">Exportar JSON</button><button id="bImp">Importar JSON</button><input id="fImp" type="file" accept=".json,application/json" hidden></div>
+</section>
+
+<section id="set" class="sheet" hidden aria-label="Ajustes">
+  <div class="bar"><h2>Ajustes</h2><button class="ico close" aria-label="Cerrar">✕</button></div>
+  <label class="opt">Comprar si piden como máximo el <span><input id="sPct" type="number" inputmode="numeric" min="1" max="100" step="1"> %</span></label>
+  <p class="hint">De la tendencia de Cardmarket.</p>
+  <p class="hint" id="sInfo"></p>
+  <p class="hint">Precios: guía diaria de Cardmarket a través de TCGdex. App de fans sin relación con Nintendo, The Pokémon Company, Cardmarket ni PSA.</p>
+</section>
+
+<div id="toast" role="alert"></div>
+<script src="vendor/tesseract.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

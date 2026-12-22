@@ -1,0 +1,16 @@
+// Caché: la app abre sin red. Los precios van siempre a la red (la copia de respaldo está en IndexedDB).
+const V = 'v1', APP = 'app-' + V, BIG = 'ocr-1', IMG = 'img-1';
+const SHELL = ['./', 'app.css', 'manifest.webmanifest', 'js/main.js', 'js/vision.js', 'js/data.js', 'js/match.js', 'js/reader.js', 'js/db.js', 'js/extras.js', 'data/index-en.json', 'data/index-es.json', 'data/index-ja.json', 'data/art-ja.json', 'icons/icon-192.png', 'icons/icon-180.png'];
+self.addEventListener('install', e => e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => ![APP, BIG, IMG].includes(n)).map(n => caches.delete(n)))).then(() => self.clients.claim())));
+const first = async (name, req, max) => {
+  const c = await caches.open(name), hit = await c.match(req); if (hit) return hit;
+  const r = await fetch(req); if (r.ok) { await c.put(req, r.clone()); if (max) { const k = await c.keys(); if (k.length > max) await c.delete(k[0]); } } return r;
+};
+self.addEventListener('fetch', e => {
+  const u = new URL(e.request.url); if (e.request.method !== 'GET') return;
+  if (u.hostname === 'assets.tcgdex.net') { if (e.request.mode === 'cors') e.respondWith(first(IMG, e.request, 400)); return; }
+  if (u.origin !== location.origin) return;
+  if (u.pathname.includes('/vendor/')) return e.respondWith(first(BIG, e.request));
+  e.respondWith(caches.open(APP).then(async c => (await c.match(e.request, { ignoreSearch: true })) || (e.request.mode === 'navigate' && await c.match('./')) || fetch(e.request)));
+});
