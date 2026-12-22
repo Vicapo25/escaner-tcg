@@ -57,7 +57,7 @@ let eye;
 const startEye = () => new Promise((ok, ko) => { eye = new Worker('js/eye.js', { type: 'module' }); eye.onerror = ko; eye.onmessage = ({ data: m }) => { if (m.progress) { if (!st.card) say(`Descargando índice… ${Math.round(m.progress * 100)} %`); } else if (m.ready) { live.ready = true; ok(); } else if (m.failed) ko(Error('índice')); else seen(m); }; eye.postMessage({ bank: new URL('data/art', document.baseURI).href }); });
 /** Zona del vídeo que se ve en pantalla. */
 const view = () => { const vw = video.videoWidth, vh = video.videoHeight, k = Math.max(innerWidth / vw, innerHeight / vh), w = innerWidth / k, h = innerHeight / k; return [(vw - w) / 2, (vh - h) / 2, w, h]; };
-const needText = () => ocrReady() && !st.ask && (st.res || st.lg || !live.tracks.size && live.unknown.length || live.psa > 0);
+const needText = () => ocrReady() && (st.res || st.lg || !live.tracks.size && live.unknown.length || live.psa > 0);
 function send() {
   if (live.busy || !live.ready || document.hidden || sheetOpen() || !video.videoWidth || video.readyState < 2) return;
   const now = performance.now(); if (now - live.sent < ($('pad').hidden ? 50 : 350)) return;
@@ -82,7 +82,7 @@ function seen(m) {
     Object.assign(t, { quad: c.quad, miss: c.miss, n: c.n, t: now }); if (t.n > 1) label(t);
   }
   for (const [id, t] of live.tracks) if (!keep.has(id)) { t.el?.remove(); live.tracks.delete(id); }
-  $('count').textContent = live.tracks.size ? live.tracks.size + (live.tracks.size === 1 ? ' carta' : ' cartas') : ''; stars(); if (!sheetOpen()) { pick(now); if (live.full && !live.ocr) { live.ocr = true; readText().catch(e => console.warn(e)).finally(() => { live.ocr = false; }); } }
+  $('count').textContent = live.tracks.size ? live.tracks.size + (live.tracks.size === 1 ? ' carta' : ' cartas') : ''; stars(); if (!sheetOpen()) { pick(now); if (st.res && !live.ocr && now - st.res.t > 12000) return ask(); if (live.full && !live.ocr) { live.ocr = true; readText().catch(e => console.warn(e)).finally(() => { live.ocr = false; }); } }
 }
 const wide = t => { const q = t.quad, a = innerWidth, b = innerHeight; return (Math.hypot((q[1][0] - q[0][0]) * a, (q[1][1] - q[0][1]) * b) + Math.hypot((q[2][0] - q[3][0]) * a, (q[2][1] - q[3][1]) * b)) / 2; };
 /** Qué carta va en la ficha de arriba: la que domina la imagen, o la que se ha tocado. */
@@ -112,7 +112,7 @@ const snap = t => straight(small, sx, t.quad, 180)?.toDataURL('image/jpeg', .72)
 async function readText() {
   const t = live.tracks.get(st.track);
   if (!live.tracks.size && live.unknown.length && !st.card) return readUnknown();
-  if (!t || t.miss) { if (st.res && performance.now() - st.res.t > 12000) ask(); return; }
+  if (!t || t.miss) return;
   if (!st.res && !st.lg) {                                      // etiqueta de un slab PSA, encima de la carta: lo último, no corre prisa
     if (live.psa-- > 0) { const q = t.quad, up = [q[0][0] - q[3][0], q[0][1] - q[3][1]], r = [(q[1][0] - q[0][0]) * .1, (q[1][1] - q[0][1]) * .1], p = (c, k, u) => [c[0] + r[0] * k + up[0] * u, c[1] + r[1] * k + up[1] * u], s = straight(full, fx, [p(q[0], -1, .32), p(q[1], 1, .32), p(q[1], 1, 0), p(q[0], -1, 0)], 1000); if (s) await readPsa(s); }
     return;
@@ -254,7 +254,7 @@ document.querySelectorAll('.sheet .close').forEach(b => b.onclick = () => { b.cl
 function results(box, list) {
   box.replaceChildren(...list.map(c => {
     const im = c.img || c.ref ? el('img', { loading: 'lazy', alt: '', src: (c.img || c.ref) + '/low.webp' }) : el('span', { className: 'ph' });
-    return el('button', { onclick: () => { document.querySelectorAll('.sheet').forEach(s => s.hidden = true); const f = box.id === 'chooseList' && st.pick; st.pick = null; if (!f) st.track = null; st.pinned = true; show(c); $('langs').dataset.auto = 'ok'; if (f) { f.card = c; label(f); autoLang(c, f.text); } else openPad(); } }, im, el('span', {}, c.name, el('small', { textContent: [c.setName, c.code, numLabel(c), c.lang === 'ja' ? 'JP' : 'EN/ES'].filter(Boolean).join(' · ') })));
+    return el('button', { onclick: () => { document.querySelectorAll('.sheet').forEach(s => s.hidden = true); const f = box.id === 'chooseList' && st.pick; st.pick = null; if (!f) st.track = null; st.pinned = true; show(c, !!f); $('langs').dataset.auto = 'ok'; if (f) { f.card = c; label(f); autoLang(c, f.text); } else openPad(); } }, im, el('span', {}, c.name, el('small', { textContent: [c.setName, c.code, numLabel(c), c.lang === 'ja' ? 'JP' : 'EN/ES'].filter(Boolean).join(' · ') })));
   }));
 }
 const openPad = () => { $('pad').hidden = false; $('nav').hidden = true; };
