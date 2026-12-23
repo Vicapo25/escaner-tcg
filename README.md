@@ -7,6 +7,7 @@ PWA estática para escanear cartas de Pokémon TCG (EN / ES / JP) y ver si compe
 - `docs/js/vision.js` localiza y limpia el número · `reader.js` OCR · `match.js` validación contra el índice · `data.js` índice y precios · `extras.js` hueco para UV, pregradeo y avisos.
 - PSA 10: con una clave gratuita de PokeInvest (cada cual la suya, en Ajustes; se guarda solo en el móvil) muestra la mediana de ventas cerradas, en euros al cambio del BCE. Sin clave, la casilla explica cómo conseguirla.
 - Índice de ilustraciones: `tools/fetch-art.mjs` → `tools/fetch-art-extra.mjs` (añade las que TCGdex no tiene y las descarga) → `tools/fetch-art-tcgplayer.mjs` (promos, energías y kits ingleses) → `tools/build-art.mjs`.
+- Idioma y edición: `docs/js/print.js` compara la carta con las imágenes de catálogo solo donde esas imágenes son distintas (textos, número, símbolo). El lector de texto queda para cuando falta alguna imagen o no hay red.
 - Centrado: `docs/js/center.js` encaja la carta sobre su imagen de catálogo y mide dónde cae cada filo. `CUT` guarda las colecciones cuya imagen inglesa viene recortada.
 - Desgaste del dorso: `docs/js/wear.js`; prueba de punta a punta en `tests/wear.mjs`.
 - `node tests/real.mjs <salida> <fotos…>` — qué reconoce el visor en fotos reales.
@@ -14,7 +15,7 @@ PWA estática para escanear cartas de Pokémon TCG (EN / ES / JP) y ver si compe
 - `tools/build-index.mjs` regenera el índice de cartas. No es obligatorio: la app añade sola los sets nuevos.
 - `tools/build-prices.mjs` revisa los precios de TCGdex contra el catálogo público de Cardmarket y guarda en `docs/data/prices.json` los que faltan o están cruzados con otra carta. Qué carta es cada una se decide ahí; el precio lo renueva cada día `tools/refresh-prices.mjs` desde `.github/workflows/precios.yml`.
 - `tools/build-art-map.mjs` enlaza cartas japonesas sin imagen con la misma ilustración en inglés.
-- `tests/` — `e2e.mjs` (cámara simulada), `features.mjs` (funciones), `bench-live.mjs` (varias cartas en vivo), `bench-unseen.mjs` (que no invente cartas), `editions.mjs` (idioma y edición cuando el dibujo se repite), `center.mjs` (centrado con fotos reales).
+- `tests/` — `e2e.mjs` (cámara simulada), `features.mjs` (funciones), `bench-live.mjs` (varias cartas en vivo), `bench-unseen.mjs` (que no invente cartas), `editions.mjs` (idioma y edición cuando el dibujo se repite), `center.mjs` (centrado con fotos reales), `clip.mjs` (un trozo de grabación de pantalla hace de cámara).
 
 Al cambiar algo en `docs/`, sube `V` en `docs/sw.js` para que los móviles reciban la versión nueva.
 

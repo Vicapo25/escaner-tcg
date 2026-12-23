@@ -148,6 +148,8 @@ export class Wear {
     const on = c => full[c], size = c => sure[c] ? this.size[c] / this.hits[c] : 14; let area = 0, view = 0;
     for (let c = 0; c < CELLS; c++) { if (ok(c) || on(c)) view++; if (on(c)) area += size(c); }
     for (let c = 0; c < CELLS; c++) if (on(c)) { const { part } = cellAt(c); let m = marks.find(x => x.part === part); if (!m) marks.push(m = { part, cells: [], size: 0 }); m.cells.push(c); m.size += size(c); }
+    // un filo fino y suelto en un lado recto es el canto brillando con luz lateral, no desgaste: el de verdad es más grueso, está en varias zonas o en una esquina
+    if (!this.front && marks.length && area < 6 && marks.every(m => m.part % 2 === 0 || m.size < 2)) { marks.length = 0; area = 0; }
     if (this.front && marks.length && area < 12) { marks.length = 0; area = 0; }   // por delante un brillo suelto engaña: hace falta algo más que una celda
     const pct = area / CELLS / 14 * 100, folds = this.folds.filter(f => f.n >= Math.max(3, (this.looks[f.i / f.n / CELL | 0] || this.n) * .5)).map(f => { const at = [f.i / f.n, f.e / f.n]; return { part: PATH[Math.round(at[0])][4], at, cell: at[0] / CELL | 0 }; });
     return { n: this.n, ready: this.n >= 3 && view > CELLS * .4, view: view / CELLS, light: this.light / this.n > .5, marks: marks.sort((a, b) => b.size - a.size), pct, folds, level: Math.max(!marks.length ? 0 : pct < LIGHT ? 1 : pct < HEAVY ? 2 : 3, Math.min(folds.length, 2) && 1 + Math.min(folds.length, 2)) };
