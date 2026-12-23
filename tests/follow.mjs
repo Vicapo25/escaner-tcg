@@ -1,7 +1,7 @@
-// ¿Va el marco pegado a la carta mientras se mueve? node tests/follow.mjs <carta.webp> [url]
+// ¿Va el marco pegado a la carta mientras se mueve? node tests/follow.mjs <carta.webp>
 // La cámara es un lienzo con la carta en movimiento y un punto magenta encima; se compara dónde está el punto en el vídeo y dónde el marco dibujado.
 import { chromium, serve, ROOT } from './lib.mjs'; import path from 'path';
-const [img, base] = process.argv.slice(2), { s, port } = await serve({ '/': ROOT + '/docs', '/real/': path.dirname(path.resolve(img)) }), url = base || `http://localhost:${port}/`;
+const [img] = process.argv.slice(2), { s, port } = await serve({ '/': ROOT + '/docs', '/real/': path.dirname(path.resolve(img)) }), url = `http://localhost:${port}/`;
 const b = await chromium.launch(), x = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
 await x.addInitScript(src => {
   navigator.mediaDevices.getUserMedia = async () => {
