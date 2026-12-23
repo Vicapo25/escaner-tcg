@@ -1,4 +1,4 @@
-// Desgaste del dorso: cartón blanco a la vista en el borde azul. Sin DOM ni IA; todo en el móvil.
+// Desgaste del dorso: cartón blanco a la vista en el borde azul y dobleces que lo cruzan. Sin DOM ni IA; todo en el móvil.
 // Se recorre el contorno de la carta y se mira hacia dentro; la bola del centro sirve de referencia de blanco.
 import { homography, at } from './see.js';
 export const CARD = 640, H = CARD * 88 / 63;            // unidades: 640 = ancho de la carta
@@ -31,26 +31,59 @@ function border({ S, white }) {
   return raw.map((_, i) => { const l = []; for (let k = -5; k <= 5; k++) l.push(raw[(i + k + m) % m]); const r = [0, 1, 2].map(c => med(l.map(v => v[c]))), own = raw[i]; return { r, pale: Math.min(...own) > .35 && own[0] - own[2] < .25, blue: r[2] > r[0] + .1 && r[2] > r[1] + .04 && r[0] < .5 && Math.abs(own[0] - r[0]) + Math.abs(own[2] - r[2]) < .4 }; });
 }
 const refAt = (B, i) => B[Math.min(B.length - 1, Math.round(i / 8))];
-/** Recta más votada por los puntos donde empieza el azul, tramo a tramo. */
+/** Recta más votada: [distancia a lo largo, profundidad]. */
+function vote(P, k, tol) {
+  if (P.length < 15) return null; let best = null;
+  for (let a = 0; a < 60; a++) { const p = P[(a * 37) % P.length], q = P[(a * 53 + (P.length >> 1)) % P.length]; if (Math.abs(p[0] - q[0]) < k * .3) continue; const m = (q[1] - p[1]) / (q[0] - p[0]); if (Math.abs(m) > (tol > 2 ? .09 : .05)) continue; const b = p[1] - m * p[0], v = P.filter(z => Math.abs(z[1] - m * z[0] - b) < tol); if (!best || v.length > best.n) best = { n: v.length, a: b + med(v.map(z => z[1] - m * z[0] - b)), m, k }; }
+  return best && best.n > P.length * .35 ? { a: best.a, b: best.a + best.m * best.k } : null;
+}
+/** Dónde empieza el azul en cada lado, tramo a tramo. */
 function edges({ S, white }, B) {
   return [0, 2, 4, 6].map(part => {
     const P = []; let k = 0; for (let i = 0; i < PATH.length; i++) { if (PATH[i][4] !== part) continue; k++; if (i % 6) continue; const { r, blue } = refAt(B, i); if (!blue) continue;
-      for (let j = 0; j < DEPTH - 3; j++) { let ok = true; for (let z = 0; z < 3 && ok; z++) { const o = (i * DEPTH + j + z) * 3; ok = S[o] >= 0 && Math.abs(S[o] / white[0] - r[0]) + Math.abs(S[o + 1] / white[1] - r[1]) + Math.abs(S[o + 2] / white[2] - r[2]) < .3; } if (ok) { P.push([k, j - OUT]); break; } } }
-    if (P.length < 15) return null; let best = null;
-    for (let a = 0; a < 60; a++) { const p = P[(a * 37) % P.length], q = P[(a * 53 + (P.length >> 1)) % P.length]; if (Math.abs(p[0] - q[0]) < k * .3) continue; const m = (q[1] - p[1]) / (q[0] - p[0]); if (Math.abs(m) > .05) continue; const b = p[1] - m * p[0], v = P.filter(z => Math.abs(z[1] - m * z[0] - b) < 1.6); if (!best || v.length > best.n) best = { n: v.length, a: b + med(v.map(z => z[1] - m * z[0] - b)), m, k }; }
-    return best && best.n > P.length * .35 ? { a: best.a, b: best.a + best.m * best.k } : null;
+      for (let j = 0; j < DEPTH - 3; j++) { let ok = true; for (let z = 0; z < 3 && ok; z++) { const o = (i * DEPTH + j + z) * 3; ok = S[o] >= 0 && Math.abs(S[o] / white[0] - r[0]) + Math.abs(S[o + 1] / white[1] - r[1]) + Math.abs(S[o + 2] / white[2] - r[2]) < .3; } if (ok) { if (j) P.push([k, j - OUT]); break; } } }
+    return vote(P, k, 1.6);
   });
 }
 const cross = (a, b, c, d) => { const x1 = b[0] - a[0], y1 = b[1] - a[1], x2 = d[0] - c[0], y2 = d[1] - c[1], k = x1 * y2 - y1 * x2 || 1e-9, t = ((c[0] - a[0]) * y2 - (c[1] - a[1]) * x2) / k; return [a[0] + x1 * t, a[1] + y1 * t]; };
+/** Desplaza los cuatro lados del marco lo que diga cada recta y recalcula las esquinas. */
+function move(q, E) {
+  const [T, D, L, I] = E.map(e => e || { a: 0, b: 0 }), M = homography(q), p = (x, y) => at(M, x / CARD, y / H);
+  const lines = [[[R, T.a], [CARD - R, T.b]], [[CARD - D.a, R], [CARD - D.b, H - R]], [[CARD - R, H - L.a], [R, H - L.b]], [[I.a, H - R], [I.b, R]]], c = (a, b) => p(...cross(...lines[a], ...lines[b])); return [c(3, 0), c(0, 1), c(1, 2), c(2, 3)];
+}
+/** Primer encaje, con más recorrido (±4 mm): dónde se entra en el borde azul viniendo de fuera. */
+function coarse(img, quad) {
+  const get = sampler(img, quad), white = unroll(img, quad).white, t = [0, 0, 0], FAR = 40, P = [[], [], [], []], len = [0, 0, 0, 0];
+  for (const [i, [x, y, nx, ny, part]] of PATH.entries()) {
+    if (part & 1) continue; const g = part >> 1, k = ++len[g]; if (i % 8) continue; let run = 0;
+    for (let j = -FAR; j < FAR; j++) { get(x + nx * j, y + ny * j, t, 0); const a = t[0] / white[0], b = t[2] / white[2]; if (t[0] >= 0 && a < .5 && b - a > .12 && b - t[1] / white[1] > .04) { if (++run === 8) { if (j - 7 > -FAR) P[g].push([k, j - 7]); break; } } else run = 0; }
+  }
+  const E = P.map((p, g) => vote(p, len[g], 3)); return E.filter(Boolean).length < 2 ? quad : move(quad, E);
+}
 /** Encaja el marco con el borde real de la carta. */
 function refine(img, quad) {
-  let q = quad;
-  for (let t = 0; t < 2; t++) {
-    const U = unroll(img, q), E = edges(U, border(U)), [T, D, L, I] = E.map(e => e || { a: 0, b: 0 }), M = homography(q), p = (x, y) => at(M, x / CARD, y / H); if (E.filter(Boolean).length < 2) return null;
-    const lines = [[[R, T.a], [CARD - R, T.b]], [[CARD - D.a, R], [CARD - D.b, H - R]], [[CARD - R, H - L.a], [R, H - L.b]], [[I.a, H - R], [I.b, R]]], c = (a, b) => p(...cross(...lines[a], ...lines[b])); q = [c(3, 0), c(0, 1), c(1, 2), c(2, 3)];
-  }
+  let q = coarse(img, quad);
+  for (let t = 0; t < 2; t++) { const U = unroll(img, q), E = edges(U, border(U)); if (E.filter(Boolean).length < 2) return null; q = move(q, E); }
   return q;
 }
+/** Dobleces: líneas más claras que lo que tienen a ambos lados y que cruzan el borde azul entero. Las esquinas no se miran: su curva gastada engaña. Devuelve [posición en el filo, posición dentro]. */
+const J0 = 3, J1 = 21, SIDE = 12, OFF = R + 34;
+const STRAIGHT = PATH.map(([x, y, , , k]) => k % 2 === 0 && (k % 4 === 0 ? x > OFF && x < CARD - OFF : y > OFF && y < H - OFF));
+function creases({ S, white }, hid) {
+  const n = PATH.length, ridge = new Uint8Array(n * DEPTH), at = (i, j) => S[(((i + n) % n) * DEPTH + OUT + j) * 3] / white[0], w = SIDE * 2 + 3, out = [];
+  for (let i = 0; i < n; i++) for (let j = J0; j <= J1; j++) if (at(i, j) - Math.max(at(i - 9, j), at(i - 12, j), at(i + 9, j), at(i + 12, j)) > .09) ridge[i * DEPTH + j] = 1;
+  let a = new Int8Array(w), b = new Int8Array(w), best = null;
+  for (let i = 0; i < n; i++) {
+    if (!STRAIGHT[i] || hid[i] || !(ridge[i * DEPTH + J0] || ridge[i * DEPTH + J0 + 1] || ridge[i * DEPTH + J0 + 2])) continue;
+    a.fill(-99); a[SIDE + 1] = ridge[i * DEPTH + J0];
+    for (let j = J0 + 1; j <= J1; j++) { b.fill(-99); for (let k = 1; k < w - 1; k++) { const m = Math.max(a[k - 1], a[k], a[k + 1]); if (m > -50) b[k] = m + ridge[((i + k - SIDE - 1 + n) % n) * DEPTH + j]; } [a, b] = [b, a]; }
+    let k = 0; for (let z = 1; z < w; z++) if (a[z] > a[k]) k = z; const s = a[k] / (J1 - J0 + 1); if (s < .72) continue;
+    if (best && i - best.i < 20) { if (s > best.s) Object.assign(best, { i, s, e: i + k - SIDE - 1 }); } else out.push(best = { i, s, e: i + k - SIDE - 1 });
+  }
+  return out.map(x => [x.i, x.e]);
+}
+/** Extremos (0-1 de la carta) de un doblez que cruza el borde. */
+export const creaseLine = ([i, e]) => { const p = PATH[Math.round(i)], q = PATH[Math.min(PATH.length - 1, Math.max(0, Math.round(e)))]; return [[p[0] / CARD, p[1] / H], [(q[0] + q[2] * 26) / CARD, (q[1] + q[3] * 26) / H]]; };
 /** Una mirada: por celda, blanco (grosor medio en unidades), -1 si ese trozo no se ve bien o -2 si está claro en todo su ancho (brillo o rotura). */
 export function inspect(img, quad) {
   const q = refine(img, quad); if (!q) return null; const U = unroll(img, q), B = border(U), { S, white } = U, sum = new Float32Array(CELLS), seen = new Uint16Array(CELLS), V = new Float32Array(DEPTH), pale = new Uint16Array(CELLS);
@@ -64,12 +97,14 @@ export function inspect(img, quad) {
     for (let j = from; j < 18 && gap < 2; j++) { if (V[OUT + j] > T) { w++; gap = 0; } else gap++; }
     if (w > 1) sum[c] += Math.min(w + from, 14);
   }
-  return { quad: q, cells: Array.from(sum, (v, c) => seen[c] < CELL * .5 ? (pale[c] > CELL * .3 ? -2 : -1) : v / seen[c]) };
+  return { quad: q, folds: creases(U, hid), cells: Array.from(sum, (v, c) => seen[c] < CELL * .5 ? (pale[c] > CELL * .3 ? -2 : -1) : v / seen[c]) };
 }
 /** Acumula varias miradas: solo cuenta lo que se repite. Los brillos se mueven; el desgaste no. */
 export class Wear {
-  constructor() { this.n = 0; this.hits = new Float32Array(CELLS); this.seen = new Float32Array(CELLS); this.size = new Float32Array(CELLS); this.pale = new Float32Array(CELLS); }
-  add(r) { this.n++; r.cells.forEach((v, c) => { if (v < 0) { if (v === -2) this.pale[c]++; return; } this.seen[c]++; if (v > MIN) { this.hits[c]++; this.size[c] += v; } }); return this; }
+  constructor() { this.n = 0; this.hits = new Float32Array(CELLS); this.seen = new Float32Array(CELLS); this.size = new Float32Array(CELLS); this.pale = new Float32Array(CELLS); this.folds = []; }
+  add(r) {
+    this.n++; for (const [i, e] of r.folds || []) { const f = this.folds.find(f => Math.abs(f.i / f.n - i) < 14 && f.last !== this.n); if (f) { f.n++; f.i += i; f.e += e; f.last = this.n; } else this.folds.push({ n: 1, i, e, last: this.n }); }
+    r.cells.forEach((v, c) => { if (v < 0) { if (v === -2) this.pale[c]++; return; } this.seen[c]++; if (v > MIN) { this.hits[c]++; this.size[c] += v; } }); return this; }
   result() {
     const ok = c => this.seen[c] >= 3, sure = Array.from({ length: CELLS }, (_, c) => ok(c) && this.hits[c] / this.seen[c] >= .6), wide = c => this.pale[c] >= 3 && this.pale[c] > this.n * .4, full = sure.slice(), marks = [];
     // claro en todo el ancho: solo es rotura si está entre dos tramos ya confirmados; suelto puede ser un brillo
@@ -77,8 +112,8 @@ export class Wear {
     const on = c => full[c], size = c => sure[c] ? this.size[c] / this.hits[c] : 14; let area = 0, view = 0;
     for (let c = 0; c < CELLS; c++) { if (ok(c) || on(c)) view++; if (on(c)) area += size(c); }
     for (let c = 0; c < CELLS; c++) if (on(c)) { const { part } = cellAt(c); let m = marks.find(x => x.part === part); if (!m) marks.push(m = { part, cells: [], size: 0 }); m.cells.push(c); m.size += size(c); }
-    const pct = area / CELLS / 14 * 100;
-    return { ready: this.n >= 5 && view > CELLS * .5, view: view / CELLS, marks: marks.sort((a, b) => b.size - a.size), pct, level: !marks.length ? 0 : pct < LIGHT ? 1 : pct < HEAVY ? 2 : 3 };
+    const pct = area / CELLS / 14 * 100, folds = this.n < 5 ? [] : this.folds.filter(f => f.n >= this.n * .5).map(f => { const at = [f.i / f.n, f.e / f.n]; return { part: PATH[Math.round(at[0])][4], at, cell: at[0] / CELL | 0 }; });
+    return { ready: this.n >= 5 && view > CELLS * .5, view: view / CELLS, marks: marks.sort((a, b) => b.size - a.size), pct, folds, level: Math.max(!marks.length ? 0 : pct < LIGHT ? 1 : pct < HEAVY ? 2 : 3, Math.min(folds.length, 2) && 1 + Math.min(folds.length, 2)) };
   }
 }
 const MIN = .6, LIGHT = .8, HEAVY = 3;

@@ -1,6 +1,6 @@
 import { canvas, CARD_RATIO } from './vision.js';
 import { warp, homography, at } from './see.js';
-import { Wear, cellAt, NAMES } from './wear.js';
+import { Wear, cellAt, creaseLine, NAMES } from './wear.js';
 import { loadIndex, refreshSets, fetchPrice, fetchPsa, getIndex, cardRef, numLabel, LANGS, LANG_LABEL, normNum, jaTwins, byId, langWords } from './data.js';
 import { initOCR, ocrFiles, ocrReady, ocr, readFrame, decide, textLang, TEXT_ZONES, Votes } from './reader.js';
 import { search, codeScore, wordHits } from './match.js';
@@ -58,14 +58,27 @@ let eye;
 const startEye = () => new Promise((ok, ko) => { eye = new Worker('js/eye.js', { type: 'module' }); eye.onerror = ko; eye.onmessage = ({ data: m }) => { if (m.progress) { if (!st.card) say(`Descargando índice… ${Math.round(m.progress * 100)} %`); } else if (m.ready) { live.ready = true; ok(); } else if (m.failed) ko(Error('índice')); else seen(m); }; eye.postMessage({ bank: new URL('data/art', document.baseURI).href }); });
 /** Zona del vídeo que se ve en pantalla. */
 const view = () => { const vw = video.videoWidth, vh = video.videoHeight, k = Math.max(innerWidth / vw, innerHeight / vh), w = innerWidth / k, h = innerHeight / k; return [(vw - w) / 2, (vh - h) / 2, w, h]; };
+/* Entre respuesta y respuesta del reconocedor la imagen sigue moviéndose: aquí se mide cuánto, fotograma a fotograma, y el marco se mueve con ella. */
+const flow = { c: canvas(64, 132), x: 0, y: 0, t: -1, prev: null, bx: 0, by: 0, age: 0 }, wx = flow.c.getContext('2d', { willReadFrequently: true });
+function follow() {
+  if (video.currentTime === flow.t || video.readyState < 2) return; flow.t = video.currentTime; const Q = [...live.tracks.values()].flatMap(t => t.draw); if (!Q.length) { flow.prev = null; return; }
+  const [x, y, w, h] = view(), W = 64, H = Math.min(150, Math.round(W * h / w)); if (flow.c.height !== H) { flow.c.height = H; flow.prev = null; }
+  wx.imageSmoothingQuality = 'medium'; wx.drawImage(video, x, y, w, h, 0, 0, W, H); const d = wx.getImageData(0, 0, W, H).data, g = new Int16Array(W * H), p = flow.prev; for (let i = 0; i < g.length; i++) g[i] = (d[i * 4] + 2 * d[i * 4 + 1] + d[i * 4 + 2]) >> 2; const key = () => { flow.prev = g; flow.bx = flow.x; flow.by = flow.y; flow.age = 0; }; if (p?.length !== g.length) return key();   // se compara con un fotograma de referencia, que se renueva al alejarse: así no se acumula error
+  const N = 7, X = Q.map(q => q[0] * W), Y = Q.map(q => q[1] * H), x0 = Math.max(N, Math.min(...X) - 3 | 0), x1 = Math.min(W - N, Math.max(...X) + 3 | 0), y0 = Math.max(N, Math.min(...Y) - 3 | 0), y1 = Math.min(H - N, Math.max(...Y) + 3 | 0); if (x1 - x0 < 12 || y1 - y0 < 12) return key();
+  const S = 2 * N + 1, E = new Float32Array(S * S); let b = -1; for (let v = -N; v <= N; v++) for (let u = -N; u <= N; u++) { let e = 0; for (let j = y0; j < y1; j += 2) for (let i = x0 + (j >> 1 & 1); i < x1; i += 2) e += Math.abs(g[j * W + i] - p[(j - v) * W + i - u]); const k = (v + N) * S + u + N; E[k] = e; if (b < 0 || e < E[b]) b = k; }
+  const z = N * S + N; if (E[b] > E[z] * .97) b = z; const u = b % S, v = b / S | 0, sub = (a, m, c) => { const q = Math.max(a, c) - m; return q > 0 ? (a - c) / q / 2 : 0; };
+  flow.x = flow.bx + (u - N + (u > 0 && u < S - 1 ? sub(E[b - 1], E[b], E[b + 1]) : 0)) / W; flow.y = flow.by + (v - N + (v > 0 && v < S - 1 ? sub(E[b - S], E[b], E[b + S]) : 0)) / H;
+  if (Math.max(Math.abs(u - N), Math.abs(v - N)) > 2 || ++flow.age > 12) key();
+}
 const backs = () => [...live.tracks.values()].filter(t => t.back && t.n > 1 && !t.miss).sort((a, b) => wide(b) - wide(a));
 const needText = () => ocrReady() && (st.res || st.lg || !live.tracks.size && live.unknown.length || live.psa > 0);
 function send() {
   if (live.busy || !live.ready || document.hidden || sheetOpen() || !video.videoWidth || video.readyState < 2) return;
   const now = performance.now(); if (now - live.sent < ($('pad').hidden ? 50 : 350)) return;
+  follow(); const was = live.at || [flow.x, flow.y], move = [flow.x - was[0], flow.y - was[1]]; live.at = [flow.x, flow.y];
   const [x, y, w, h] = view(), W = 432, H = Math.round(Math.min(1000, W * h / w)); if (small.width !== W || small.height !== H) { small.width = W; small.height = H; }
   sx.drawImage(video, x, y, w, h, 0, 0, W, H); live.full = !live.ocr && !live.wearing && (needText() || backs().length > 0); if (live.full) { full.width = w; full.height = h; fx.drawImage(video, x, y, w, h, 0, 0, full.width, full.height); }
-  const d = sx.getImageData(0, 0, W, H); live.busy = true; live.sent = now; eye.postMessage({ seq: ++live.seq, w: W, h: H, max: 3, buf: d.data.buffer }, [d.data.buffer]);
+  const d = sx.getImageData(0, 0, W, H); live.busy = true; live.sent = now; eye.postMessage({ seq: ++live.seq, move, w: W, h: H, max: 3, buf: d.data.buffer }, [d.data.buffer]);
 }
 /** Posibles cartas de una ilustración: la occidental (EN/ES) y las japonesas, con reediciones. */
 function options(ids) {
@@ -80,13 +93,16 @@ function seen(m) {
   live.busy = false; if (m.error) console.warn(m.error); live.unknown = m.unknown; const now = performance.now(), keep = new Set();
   for (const c of m.cards) {
     keep.add(c.id); let t = live.tracks.get(c.id);
-    if (!t && c.ids[0][0] === 'dorso') { t = { id: c.id, back: true, opts: [], card: null, wear: new Wear, draw: c.quad.map(p => p.slice()), born: now }; live.tracks.set(c.id, t); }
-    if (!t) { const opts = options(c.ids); if (!opts.length) { keep.delete(c.id); continue; } t = { id: c.id, opts, card: opts.length === 1 ? opts[0] : null, draw: c.quad.map(p => p.slice()), born: now }; live.tracks.set(c.id, t); }
-    Object.assign(t, { quad: c.quad, miss: c.miss, n: c.n, t: now }); if (t.n > 1) label(t);
+    if (!t && c.ids[0][0] === 'dorso') { t = { id: c.id, back: true, opts: [], card: null, wear: new Wear, draw: here(c.quad), was: [flow.x, flow.y], born: now }; live.tracks.set(c.id, t); }
+    if (!t) { const opts = options(c.ids); if (!opts.length) { keep.delete(c.id); continue; } t = { id: c.id, opts, card: opts.length === 1 ? opts[0] : null, draw: here(c.quad), was: [flow.x, flow.y], born: now }; live.tracks.set(c.id, t); }
+    if (t.fix) c.quad = c.quad.map((p, i) => [p[0] + t.fix[i][0], p[1] + t.fix[i][1]]);
+    Object.assign(t, { quad: c.quad, at: live.at, miss: c.miss, n: c.n, t: now }); if (t.n > 1) label(t);
   }
   for (const [id, t] of live.tracks) if (!keep.has(id)) { t.el?.remove(); live.tracks.delete(id); }
   lookBack(now); $('count').textContent = live.tracks.size ? live.tracks.size + (live.tracks.size === 1 ? ' carta' : ' cartas') : ''; stars(); if (!sheetOpen()) { pick(now); if (st.res && !live.ocr && now - st.res.t > 12000) return ask(); if (live.full && !live.ocr) { live.ocr = true; readText().catch(e => console.warn(e)).finally(() => { live.ocr = false; }); } }
 }
+/** Dónde está ahora una carta vista en el último fotograma analizado. */
+const here = (q, a = live.at) => q.map(p => [p[0] + flow.x - a[0], p[1] + flow.y - a[1]]);
 const wide = t => { const q = t.quad, a = innerWidth, b = innerHeight; return (Math.hypot((q[1][0] - q[0][0]) * a, (q[1][1] - q[0][1]) * b) + Math.hypot((q[2][0] - q[3][0]) * a, (q[2][1] - q[3][1]) * b)) / 2; };
 /** Qué carta va en la ficha de arriba: la que domina la imagen, o la que se ha tocado. */
 function pick(now) {
@@ -170,21 +186,30 @@ let wearer;
 function lookBack(now) {
   const t = backs()[0]; if (!t || !live.full || live.wearing || sheetOpen()) return; const w = wide(t) * full.width / innerWidth; t.far = w < 460; label(t); if (t.far || t.wear.n >= 40 || now - (t.looked || 0) < 180) return;
   const q = px(t.quad, full), X = q.map(p => p[0]), Y = q.map(p => p[1]), m = w * .05, x0 = Math.max(0, Math.floor(Math.min(...X) - m)), y0 = Math.max(0, Math.floor(Math.min(...Y) - m)), W = Math.min(full.width, Math.ceil(Math.max(...X) + m)) - x0, H = Math.min(full.height, Math.ceil(Math.max(...Y) + m)) - y0; if (W < 100 || H < 100) return;
-  if (!wearer) { wearer = new Worker('js/wear-worker.js', { type: 'module' }); wearer.onerror = () => { live.wearing = false; }; wearer.onmessage = ({ data: { id, r } }) => { live.wearing = false; const t = live.tracks.get(id); if (!t || !r) return; t.res = t.wear.add(r).result(); label(t); if (t.res.ready && st.card && performance.now() - (st.front || -1e9) < 30000 || t.mine && t.mine === st.card?.key) { t.mine = st.card.key; st.wear = t.res; wearLine(); } }; }
-  const d = fx.getImageData(x0, y0, W, H); t.looked = now; live.wearing = true; wearer.postMessage({ id: t.id, w: W, h: H, quad: q.map(p => [p[0] - x0, p[1] - y0]), buf: d.data.buffer }, [d.data.buffer]);
+  if (!wearer) { wearer = new Worker('js/wear-worker.js', { type: 'module' }); wearer.onerror = () => { live.wearing = false; }; wearer.onmessage = ({ data: { id, r } }) => { live.wearing = false; const t = live.tracks.get(id); if (!t || !r) return; tighten(t, r.quad); t.res = t.wear.add(r).result(); label(t); if (t.res.ready && st.card && performance.now() - (st.front || -1e9) < 30000 || t.mine && t.mine === st.card?.key) { t.mine = st.card.key; st.wear = t.res; wearLine(); } }; }
+  const d = fx.getImageData(x0, y0, W, H); t.looked = now; t.look = [t.quad, x0, y0, full.width, full.height]; live.wearing = true; wearer.postMessage({ id: t.id, w: W, h: H, quad: q.map(p => [p[0] - x0, p[1] - y0]), buf: d.data.buffer }, [d.data.buffer]);
 }
-const zones = r => r.marks.slice(0, 2).map(m => NAMES[m.part]).join(', ') + (r.marks.length > 2 ? ` y ${r.marks.length - 2} más` : '');
+const zones = r => {
+  const f = [...new Set(r.folds.map(f => NAMES[f.part].replace('borde ', '')))], m = r.marks.slice(0, f.length ? 1 : 2).map(m => NAMES[m.part]), more = r.marks.length - m.length;
+  return [f.length && `${r.folds.length > 1 ? r.folds.length + ' dobleces' : 'doblez'} (${f.join(', ')})`, ...m].filter(Boolean).join(', ') + (more > 0 ? ` y ${more} más` : '');
+};
 function wearLine() {
   const r = st.wear; $('pWear').className = 'info' + (r?.level ? ' worn' : '');
   $('pWear').textContent = !st.card || st.res ? '' : r ? (r.level ? `${LEVELS[r.level]}: ${zones(r)} · la tendencia no lo descuenta` : `Dorso: sin marcas grandes${r.view < .8 ? ' en lo que se ve' : ''} · el desgaste fino, a ojo`) : st.track && st.card.lang !== 'ja' ? 'Gira la carta para ver el desgaste del dorso' : '';
+}
+/** El análisis encaja el borde mejor que el reconocedor: la diferencia se aplica al marco, sin saltos. */
+function tighten(t, quad) {
+  const [was, x0, y0, W, H] = t.look; t.fix = quad.map((p, i) => [(p[0] + x0) / W - was[i][0], (p[1] + y0) / H - was[i][1]].map((d, k) => { const f = t.fix?.[i][k] || 0; return Math.max(-.08, Math.min(.08, f + d * .6)); }));
 }
 /** Marcas sobre el dorso, con su letrero al lado. */
 function drawWear(t, q, W, H) {
   const M = homography(q), mid = at(M, .5, .5), used = []; lx.font = '600 12px system-ui,sans-serif'; lx.textBaseline = 'middle';
   const col = t.res.level > 1 ? '#ff8a3d' : '#ffd54a'; lx.strokeStyle = col;
   for (const m of t.res.marks) for (const c of m.cells) { const [a, b] = [-.5, .5].map(k => { const { x, y } = cellAt(c, k); return at(M, x, y); }); lx.globalAlpha = .45; lx.lineWidth = 12; lx.beginPath(); lx.moveTo(...a); lx.lineTo(...b); lx.stroke(); lx.globalAlpha = 1; }
-  for (const m of t.res.marks.slice(0, 4)) {
-    const c = cellAt(m.cells[m.cells.length >> 1]), p = at(M, c.x, c.y), txt = NAMES[m.part], w = lx.measureText(txt).width + 16, x = Math.max(6, Math.min(W - w - 6, p[0] + (mid[0] - p[0]) * .35 - w / 2)); let y = p[1] + (mid[1] - p[1]) * .16; while (used.some(u => Math.abs(u[1] - y) < 26 && x < u[0] + u[2] && u[0] < x + w)) y += 26; used.push([x, y, w]);
+  lx.strokeStyle = '#ff4d4f'; lx.lineWidth = 4; for (const f of t.res.folds) { const [a, b] = creaseLine(f.at).map(p => at(M, ...p)); lx.beginPath(); lx.moveTo(...a); lx.lineTo(...b); lx.stroke(); } lx.strokeStyle = col;
+  const tags = [...t.res.folds.map(f => ({ txt: 'doblez', c: cellAt(f.cell) })), ...t.res.marks.map(m => ({ txt: NAMES[m.part], c: cellAt(m.cells[m.cells.length >> 1]) }))].slice(0, 5);
+  for (const { txt, c } of tags) {
+    const p = at(M, c.x, c.y), w = lx.measureText(txt).width + 16, x = Math.max(6, Math.min(W - w - 6, p[0] + (mid[0] - p[0]) * .35 - w / 2)); let y = p[1] + (mid[1] - p[1]) * .16; while (used.some(u => Math.abs(u[1] - y) < 26 && x < u[0] + u[2] && u[0] < x + w)) y += 26; if (y > Math.max(...q.map(p => p[1])) - 8) continue; used.push([x, y, w]);
     lx.lineWidth = 1.2; lx.beginPath(); lx.moveTo(p[0], p[1]); lx.lineTo(x + w / 2, y); lx.stroke(); lx.fillStyle = 'rgba(9,20,28,.9)'; lx.beginPath(); lx.roundRect ? lx.roundRect(x, y - 11, w, 22, 11) : lx.rect(x, y - 11, w, 22); lx.fill(); lx.stroke(); lx.fillStyle = '#fff'; lx.fillText(txt, x + 8, y + .5);
   }
 }
@@ -192,8 +217,9 @@ const L = $('lines'), lx = L.getContext('2d');
 function draw() {
   const r = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight; if (L.width !== Math.round(W * r) || L.height !== Math.round(H * r)) { L.width = Math.round(W * r); L.height = Math.round(H * r); }
   lx.setTransform(r, 0, 0, r, 0, 0); lx.clearRect(0, 0, W, H); lx.lineCap = 'round'; lx.lineJoin = 'round';
+  follow();
   for (const t of live.tracks.values()) {
-    if (t.n < 2 || !t.quad) continue; t.draw.forEach((p, i) => { p[0] += (t.quad[i][0] - p[0]) * .35; p[1] += (t.quad[i][1] - p[1]) * .35; });
+    if (t.n < 2 || !t.quad) continue; const to = here(t.quad, t.at), mx = flow.x - t.was[0], my = flow.y - t.was[1]; t.was = [flow.x, flow.y]; t.draw.forEach((p, i) => { p[0] += mx; p[1] += my; p[0] += (to[i][0] - p[0]) * .35; p[1] += (to[i][1] - p[1]) * .35; });
     const q = t.draw.map(p => [p[0] * W, p[1] * H]), on = st.track === t.id && st.card, v = on ? $('verdict').dataset.v : ''; lx.strokeStyle = v === 'si' ? '#1fc46a' : v === 'no' ? '#ff4d4f' : on ? '#fff' : t.el?.classList.contains('best') ? '#ffd54a' : 'rgba(94,234,212,.9)'; lx.lineWidth = on ? 4 : 2.5; lx.beginPath();
     for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4], z = q[(i + 3) % 4], k = .2; lx.moveTo(a[0] + (z[0] - a[0]) * k, a[1] + (z[1] - a[1]) * k); lx.lineTo(a[0], a[1]); lx.lineTo(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k); } lx.stroke(); if (t.back && t.res?.ready) drawWear(t, q, W, H);
     if (t.el) { const w = t.el.offsetWidth, cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, by = Math.max(...q.map(p => p[1])); t.el.style.transform = `translate(${Math.round(Math.max(4, Math.min(W - w - 4, cx - w / 2)))}px,${Math.round(Math.min(H - 120, t.back ? by + 10 : by - 40))}px)`; }
@@ -211,8 +237,8 @@ function settle(force) {
 }
 /** Cambia EN↔ES sin tocar el precio ni lo que ya has escrito. */
 function swapLang(l) {
-  const same = getIndex(l)?.sets.find(s => s.id === st.card.set), k = same?.m.get(normNum(st.card.num)); if (!k) return false;
-  st.card = cardRef(l, same, k); st.west = l; const t = live.tracks.get(st.track); if (t?.card) t.card = st.card; header(); psa10(); return true;
+  const k = byId(l, st.card.set, st.card.num); if (!k) return false;
+  st.card = k; st.west = l; const t = live.tracks.get(st.track); if (t?.card) t.card = st.card; header(); psa10(); return true;
 }
 const canvasShot = c => { const s = canvas(180, 180 * CARD_RATIO); const x = s.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, s.width, s.height); return s.toDataURL('image/jpeg', .72); };
 
@@ -227,8 +253,9 @@ const setPsa = (a, n) => { a.href = 'https://www.psacard.com/cert/' + n; a.textC
 /* ---------- panel ---------- */
 function header() {
   const c = st.card; $('pName').textContent = c.name; $('pMeta').textContent = [numLabel(c), c.setName].join(' · ');
-  $('pNote').textContent = $('langs').dataset.auto === 'duda' ? 'idioma sin confirmar: el precio es el mismo en EN y ES' : c.lang === 'es' ? 'precio general, no específico del español' : ''; langUI(c.lang);
+  noteUI(); langUI(c.lang);
 }
+const noteUI = () => { const c = st.card; $('pNote').textContent = $('langs').dataset.auto === 'duda' ? 'idioma sin confirmar: el precio es el mismo en EN y ES' : [c.lang === 'es' && 'precio general, no específico del español', price()?.fijo && `dato del ${price().fijo.split('-').reverse().slice(0, 2).join('/')}`].filter(Boolean).join(' · '); };
 async function show(c, keep) {
   const my = st.card = c; st.vars = []; st.vi = 0; st.fail = false; if (!keep) st.ask = ''; say('');
   st.lg = null; if (!keep) { st.res = null; st.wear = null; st.front = st.track ? performance.now() : 0; } $('langs').dataset.auto = ''; header();
@@ -246,11 +273,11 @@ function paint() {
   $('pLow').textContent = st.load ? '…' : eur(p?.low); $('pTrend').textContent = st.load ? '…' : eur(t);
   $('pTrend').className = has && t ? (t > a ? 'up' : t < a ? 'down' : '') : '';
   $('pAsk').textContent = st.ask ? st.ask + ' €' : '';
-  $('pAvg').textContent = st.load ? '' : p ? 'Media ' + [[30, p.avg30], [7, p.avg7], [1, p.avg1]].map(([d, v]) => `${d} d ${v == null ? '—' : num2(v)}`).join(' · ') + ' €' + (st.old ? ` · sin conexión, precio del ${new Date(st.old).toLocaleDateString('es-ES')}` : '') : '';
+  $('pAvg').textContent = st.load ? '' : p ? 'Media ' + [[30, p.avg30], [7, p.avg7], [1, p.avg1]].map(([d, v]) => `${d} d ${v == null ? '—' : num2(v)}`).join(' · ') + ' €' + (st.old ? ` · sin conexión, precio del ${new Date(st.old).toLocaleDateString('es-ES')}` : '') : st.fail || !st.vars?.length ? '' : 'No hay un precio fiable de esta carta';
   V.dataset.v = ''; V.textContent = '';
   if (!st.load) { if (st.fail) V.textContent = 'Sin conexión'; else if (!t) V.textContent = 'Sin precio'; else if (st.res) V.textContent = has ? 'Confirmando edición…' : ''; else if (has) { const si = compensa(a, t, st.pct); V.dataset.v = si ? 'si' : 'no'; V.textContent = si ? 'COMPRAR' : 'NO COMPRAR'; } }
   $('pVars').replaceChildren(...(st.vars.length > 1 ? st.vars.map((v, i) => el('button', { textContent: v.label, className: i === st.vi ? 'on' : '', onclick: () => { st.vi = i; paint(); } })) : []));
-  wearLine(); psa10();
+  noteUI(); wearLine(); psa10();
 }
 /** Casilla PSA 10. Con clave: mediana de ventas cerradas. Sin clave o si falla: enlace a las ventas terminadas de eBay. Nunca se estima. */
 const ebay = c => {

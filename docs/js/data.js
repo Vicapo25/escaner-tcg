@@ -1,10 +1,10 @@
 // Datos de cartas y precios. Única fuente: TCGdex (gratis, sin clave, CORS abierto),
-// que republica la guía de precios diaria de Cardmarket.
+// que republica la guía de precios diaria de Cardmarket. Lo que le falta o tiene cruzado va en data/prices.json (tools/build-prices.mjs).
 import { kvGet, kvSet } from './db.js';
 export const API = 'https://api.tcgdex.net/v2';
 export const LANGS = ['en', 'es', 'ja'];
 export const LANG_LABEL = { en: 'EN', es: 'ES', ja: 'JP' };
-const index = {}; let art = {};                                    // lang -> { sets, byOfficial }
+const index = {}; let art = {}, fixed = { p: {}, no: new Set() };                                    // lang -> { sets, byOfficial }
 
 const arrange = d => { const by = new Map(); for (const s of d.sets) { s.m ??= new Map(s.c.map(c => [normNum(c[0]), c])); (by.get(s.o) || by.set(s.o, []).get(s.o)).push(s); } return { ...d, by }; };
 export const normNum = n => String(n).toUpperCase().replace(/^0+(?=\d)/, '');
@@ -13,6 +13,7 @@ export async function loadIndex(lang) {
   if (index[lang]) return index[lang];
   const d = await (await fetch(`data/index-${lang}.json`)).json(), extra = (await kvGet('extra-' + lang)) || [];
   if (lang === 'ja') art = await fetch('data/art-ja.json').then(r => r.json()).catch(() => ({}));
+  if (lang === 'en') await fetch('data/prices.json').then(r => r.json()).then(f => { fixed = { ...f, no: new Set(f.no) }; }).catch(() => {});
   const ids = new Set(extra.map(s => s.id));
   d.sets = [...extra, ...d.sets.filter(s => !ids.has(s.id))];
   return index[lang] = arrange(d);
@@ -42,7 +43,7 @@ export async function refreshSets(lang) {
 
 const esImg = (id, n) => { const s = index.es?.sets.find(x => x.id === id), c = s?.i && s.m.get(normNum(n)); return c && c[2] !== 0 ? `${s.i}/${c[0]}` : ''; };
 /** img = imagen oficial; ref = misma ilustración en inglés, o en español, cuando falta la propia. */
-export const cardRef = (lang, set, c) => ({ lang, set: set.id, setName: set.n, code: lang === 'ja' ? set.id : set.a, official: set.o, num: c[0], name: c[1], img: c[2] === 0 || !set.i ? '' : `${set.i}/${c[0]}`, ref: lang === 'ja' ? art[set.id]?.[c[0]] ? 'https://assets.tcgdex.net/en/' + art[set.id][c[0]] : '' : lang === 'en' && (c[2] === 0 || !set.i) ? esImg(set.id, c[0]) : '', key: `${lang}|${set.id}|${c[0]}` });
+export const cardRef = (lang, set, c, src = lang) => ({ lang, src, set: set.id, setName: set.n, code: lang === 'ja' ? set.id : set.a, official: set.o, num: c[0], name: c[1], img: c[2] === 0 || !set.i ? '' : `${set.i}/${c[0]}`, ref: lang === 'ja' ? art[set.id]?.[c[0]] ? 'https://assets.tcgdex.net/en/' + art[set.id][c[0]] : '' : lang === 'en' && (c[2] === 0 || !set.i) ? esImg(set.id, c[0]) : '', key: `${lang}|${set.id}|${c[0]}` });
 export const numLabel = r => r.official && /^\d+$/.test(r.num) ? `${r.num.padStart(3, '0')}/${String(r.official).padStart(3, '0')}` : r.num;
 
 const FOIL = { pokeball: 'Poké Ball', masterball: 'Master Ball', energy: 'Energía', cosmos: 'Cosmos' };
@@ -72,14 +73,19 @@ export function variantsOf(card) {
   }).filter(v => !seen.has(v.label) && seen.add(v.label));
 }
 
+/** Aplica las correcciones comprobadas: precio propio con su fecha, o ninguno si el de TCGdex es de otra carta. */
+function correct(ref, vars) {
+  if (ref.lang === 'ja') return vars; const k = ref.set + '/' + ref.num, f = fixed.p[k]; if (fixed.no.has(k)) return vars.map(v => ({ ...v, price: null })); if (!f) return vars;
+  const [idProduct, low, trend, avg1, avg7, avg30] = f.map(pos); return [{ label: 'Normal', tcg: null, ...vars.find(v => !v.rev), price: { low, trend, avg1, avg7, avg30, at: fixed.at, idProduct, fijo: fixed.at } }];
+}
 /** Precio del día; si no hay red usa el último guardado y lo marca como `viejo`. */
 export async function fetchPrice(ref) {
-  const k = 'precio-' + ref.key, saved = await kvGet(k);
+  const k = 'precio2-' + ref.key, saved = await kvGet(k);
   if (saved && Date.now() - saved.t < 36e5) return { variants: saved.v, t: saved.t };
   try {
-    const c = await getJSON(`${API}/${ref.lang}/cards/${encodeURIComponent(ref.set)}-${encodeURIComponent(ref.num)}`, 9000), v = variantsOf(c), t = Date.now();
+    const c = await getJSON(`${API}/${ref.src || ref.lang}/cards/${encodeURIComponent(ref.set)}-${encodeURIComponent(ref.num)}`, 9000), v = correct(ref, variantsOf(c)), t = Date.now();
     kvSet(k, { v, t }); return { variants: v, t };
-  } catch (e) { if (saved) return { variants: saved.v, t: saved.t, viejo: true }; throw e; }
+  } catch (e) { if (saved) return { variants: saved.v, t: saved.t, viejo: true }; if (fixed.p[ref.set + '/' + ref.num] && ref.lang !== 'ja') return { variants: correct(ref, []), t: Date.now() }; throw e; }
 }
 
 /** Ventas reales en PSA 10 (PokeInvest, clave gratuita de cada cual). null = no se ha vendido ninguna. Se guarda una semana para gastar pocas consultas. */
@@ -97,7 +103,7 @@ export function jaTwins(set, num) {
   if (!back) { back = new Map(); for (const [js, m] of Object.entries(art)) for (const [n, p] of Object.entries(m)) { const k = p.split('/').slice(-2).join('/'); (back.get(k) || back.set(k, []).get(k)).push([js, n]); } }
   const ix = index.ja; if (!ix) return []; return (back.get(set + '/' + num) || []).map(([js, n]) => { const s = ix.sets.find(x => x.id === js), c = s?.m.get(normNum(n)); return c && cardRef('ja', s, c); }).filter(Boolean);
 }
-export const byId = (lang, set, num) => { const s = index[lang]?.sets.find(x => x.id === set), c = s?.m.get(normNum(num)); return c ? cardRef(lang, s, c) : null; };
+export const byId = (lang, set, num) => { const s = index[lang]?.sets.find(x => x.id === set), c = s?.m.get(normNum(num)); return c ? cardRef(lang, s, c) : lang === 'es' ? (r => r && { ...r, lang: 'es', src: 'en', key: `es|${r.set}|${r.num}` })(byId('en', set, num)) : null; };   // hay sets españoles que TCGdex solo tiene en inglés
 
 const wordsOf = c => new Set([...(c.attacks || []), ...(c.abilities || [])].flatMap(a => [a.name, a.effect]).concat(c.effect, c.trainerType).filter(Boolean).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z]+/).filter(w => w.length > 4));
 /** Palabras impresas que solo salen en la versión inglesa o solo en la española de una carta. */

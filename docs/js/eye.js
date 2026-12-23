@@ -47,8 +47,9 @@ function setCard(t, r) {
   for (const x of r.also) if (!tw.some(y => y.i === x.i)) tw.push({ i: x.i, same: x.sim });
   t.art = r.i; t.sim = r.sim; t.gap = r.gap; t.quad = r.quad; t.ids = tw.map(x => [...idOf(x.i), sims.get(x.i) ?? 0, x.same]).sort((a, b) => b[3] - a[3] || b[4] - a[4]); t.miss = 0;
 }
-function frame(F, max) {
-  const t0 = performance.now(); turn++; tried = tried.filter(x => x.until > turn - 25);
+function frame(F, max, move) {
+  const t0 = performance.now(); turn++; const sx = move[0] * F.w, sy = move[1] * F.h;   // lo que se ha movido la imagen desde el fotograma anterior
+  if (sx || sy) { for (const t of tracks) t.quad = t.quad.map(p => [p[0] + sx, p[1] + sy]); for (const x of tried) x.c = [x.c[0] + sx, x.c[1] + sy]; } tried = tried.filter(x => x.until > turn - 25);
   // 1. las que ya conozco: basta con comprobar que siguen ahí
   const quads = findQuads(F.d, F.w, F.h).filter(q => inside(F, q)), t1 = performance.now();
   for (const t of tracks) {
@@ -80,5 +81,5 @@ function frame(F, max) {
 onmessage = async ({ data: m }) => {
   if (m.bank) { try { postMessage({ ready: await loadBank(m.bank, p => postMessage({ progress: p })) }); } catch { postMessage({ failed: true }); } return; }
   if (m.reset) { tracks = []; tried = []; return; }
-  try { postMessage({ seq: m.seq, ...frame({ d: new Uint8ClampedArray(m.buf), w: m.w, h: m.h }, m.max || 3) }); } catch (e) { postMessage({ seq: m.seq, cards: [], unknown: [], error: String(e) }); }
+  try { postMessage({ seq: m.seq, ...frame({ d: new Uint8ClampedArray(m.buf), w: m.w, h: m.h }, m.max || 3, m.move || [0, 0]) }); } catch (e) { postMessage({ seq: m.seq, cards: [], unknown: [], error: String(e) }); }
 };
