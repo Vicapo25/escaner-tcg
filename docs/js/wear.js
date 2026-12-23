@@ -104,7 +104,7 @@ function rim({ S, white }) {
 /** Encaja el marco con el borde real de la carta. */
 function refine(img, quad, opt) {
   let q = opt.front ? quad : coarse(img, quad, opt), found = [];
-  for (let t = 0; t < 2; t++) { const U = unroll(img, q, null, opt); if (!U) return null; const E = opt.front ? rim(U) : edges(U, border(U)); found = E.map(Boolean); if (found.filter(Boolean).length < (opt.part ? 1 : 2)) return null; q = move(q, E); }
+  for (let t = 0; t < 2; t++) { const U = unroll(img, q, null, opt); if (!U) return null; const E = opt.front ? rim(U) : edges(U, border(U)); found = E.map(Boolean); if (found.filter(Boolean).length < (opt.part ? 1 : 2)) return null; const m = move(q, E), d = Math.max(...m.map((c, i) => Math.hypot(c[0] - q[i][0], c[1] - q[i][1]))); q = m; if (opt.ref && opt.front && d < Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) * .004) break; }   // ya estaba bien puesto: no hace falta la segunda vuelta
   return { q, found };
 }
 /** Dobleces: líneas más claras que lo que tienen a ambos lados y que cruzan el borde azul entero. Las esquinas no se miran: su curva gastada engaña. Devuelve [posición en el filo, posición dentro]. */
@@ -124,7 +124,7 @@ function creases({ S, white, front }, hid) {
   return out.map(x => [x.i, x.e]);
 }
 /** Puntos blancos pequeños (desde medio milímetro) en el mismo filo: más claros que el filo a ambos lados. Un reflejo suave aclara también a sus vecinos y no cuenta. Devuelve [posición, largo, fuerza]. */
-const RIM = .15;                                         // cuánto más claro que el interior del borde ha de ser el filo, por delante
+const SAME = .3, RIM = .15;                                         // cuánto más claro que el interior del borde ha de ser el filo, por delante
 const SPOT = { back: .09, front: .16, min: 3, max: 60 };
 function spots({ S, white, front }, B, hid) {
   const n = PATH.length, e = new Float32Array(n).fill(-1), inn = new Float32Array(n), amb = new Uint8Array(n), out = [];
@@ -135,9 +135,31 @@ function spots({ S, white, front }, B, hid) {
 }
 /** Extremos (0-1 de la carta) de un doblez que cruza el borde. */
 export const creaseLine = ([i, e]) => { const p = PATH[Math.round(i)], q = PATH[Math.min(PATH.length - 1, Math.max(0, Math.round(e)))]; return [[p[0] / CARD, p[1] / H], [(q[0] + q[2] * 26) / CARD, (q[1] + q[3] * 26) / H]]; };
+/** Compara el frontal con la imagen de catálogo por cuartos: cuánto está corrida cada esquina del marco, en unidades. Un marco unos milímetros por dentro toma por dobleces las líneas del dibujo. */
+const PAD = 7, grey = new WeakMap(), QUARTERS = [[0, 0], [1, 0], [1, 1], [0, 1]];
+export function drift(img, quad, ref, wide = true) {
+  const W = 96 + 2 * PAD, H2 = 134 + 2 * PAD, get = sampler(img, quad), G = new Float32Array(W * H2), t = [0, 0, 0]; let g = grey.get(ref); if (!g) { g = new Float32Array(96 * 134); for (let i = 0; i < g.length; i++) g[i] = ref.d[i * 4] * .3 + ref.d[i * 4 + 1] * .6 + ref.d[i * 4 + 2] * .1; grey.set(ref, g); }
+  for (let y = 0; y < H2; y++) for (let x = 0; x < W; x++) { get((x - PAD + .5) / 96 * CARD, (y - PAD + .5) / 134 * H, t, 0); G[y * W + x] = t[0] < 0 ? -1 : t[0] * .3 + t[1] * .6 + t[2] * .1; }
+  return QUARTERS.map(([qx, qy]) => {
+    const x0 = qx * 44, y0 = qy * 62, near = (dx, dy) => { let n = 0, a = 0, b = 0, aa = 0, bb = 0, ab = 0; for (let y = y0; y < y0 + 72; y += 2) for (let x = x0 + (y >> 1 & 1); x < x0 + 52; x += 2) { const u = G[(y + PAD + dy) * W + x + PAD + dx]; if (u < 0) continue; const v = g[y * 96 + x]; n++; a += u; b += v; aa += u * u; bb += v * v; ab += u * v; } return n < 400 ? -1 : (ab - a * b / n) / Math.sqrt((aa - a * a / n) * (bb - b * b / n) + 1e-6); };
+    let X = 0, Y = 0, v = near(0, 0); const go = (x, y) => { if (Math.abs(x) > PAD || Math.abs(y) > PAD) return; const s = near(x, y); if (s > v) { v = s; X = x; Y = y; } }; if (wide) for (let y = -PAD + 1; y < PAD; y += 2) for (let x = -PAD + 1; x < PAD; x += 2) go(x, y); for (let k = 0, a, b; k < 4; k++) { a = X; b = Y; for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) if (x || y) go(a + x, b + y); if (a === X && b === Y) break; }
+    const sub = (a, c) => { const k = a + c - 2 * v; return k < -1e-6 ? Math.max(-.5, Math.min(.5, (a - c) / (2 * k))) : 0; }; return [(X + (Math.abs(X) < PAD ? sub(near(X - 1, Y), near(X + 1, Y)) : 0)) / 96 * CARD, (Y + (Math.abs(Y) < PAD ? sub(near(X, Y - 1), near(X, Y + 1)) : 0)) / 134 * H, v];
+  });
+}
+/** Mueve y agranda el marco según los cuartos que se parecen lo bastante; null si no hay de qué fiarse. */
+const spread = d => {
+  const seen = d.filter(c => c[2] > -1).length, ok = d.map(c => c[2] > SAME), n = ok.filter(Boolean).length; if (!n || n < seen * .75) return null;   // de cerca solo se ve algún cuarto: basta con que esos cuadren
+  const mean = (k, i, s) => { const l = d.filter((_, j) => ok[j] && QUARTERS[j][i] === s); return l.length ? l.reduce((a, c) => a + c[k], 0) / l.length : null; }, pair = (a, b) => [a ?? b, b ?? a]; return [...pair(mean(0, 0, 0), mean(0, 0, 1)), ...pair(mean(1, 1, 0), mean(1, 1, 1))];   // izquierda, derecha, arriba, abajo
+};
+function settle(img, quad, ref) {
+  for (let k = 0; k < 3; k++) { const s = spread(drift(img, quad, ref)); if (!s) return null; const gx = (s[1] - s[0]) * .68, gy = (s[3] - s[2]) * .73, mx = (s[0] + s[1]) / 2, my = (s[2] + s[3]) / 2; if (Math.max(Math.abs(gx), Math.abs(gy), Math.abs(mx), Math.abs(my)) < 4) break; const M = homography(quad); quad = QUARTERS.map(([x, y]) => at(M, x + (mx + (x ? gx : -gx)) / CARD, y + (my + (y ? gy : -gy)) / H)); }
+  return quad;
+}
 /** Una mirada: por celda, blanco (grosor medio en unidades), -1 si ese trozo no se ve bien o -2 si está claro en todo su ancho (brillo o rotura). */
 export function inspect(img, quad, opt = {}) {
-  const f = refine(img, quad, opt); if (!f) return null; const { q, found } = f, front = !!opt.front; let U = unroll(img, q, null, opt); if (!U) return null; let B = border(U); U = unroll(img, q, bend(U, B), opt); if (!U) return null; B = border(U); const O = outside(U), { S, white } = U, sum = new Float32Array(CELLS), seen = new Uint16Array(CELLS), V = new Float32Array(DEPTH), pale = new Uint16Array(CELLS);
+  const plate = opt.front && opt.ref; if (plate) { quad = settle(img, quad, plate); if (!quad) return null; }
+  const f = refine(img, quad, opt); if (!f) return null; if (plate) { const s = spread(drift(img, f.q, plate, false)); if (!s || Math.abs(s[1] - s[0]) > 16 || Math.abs(s[3] - s[2]) > 16 || Math.abs(s[0] + s[1]) > 44 || Math.abs(s[2] + s[3]) > 44) return null; }   // encajó en el dibujo y no en el cartón: esa mirada no vale
+  const { q, found } = f, front = !!opt.front; let U = unroll(img, q, null, opt); if (!U) return null; let B = border(U); U = unroll(img, q, bend(U, B), opt); if (!U) return null; B = border(U); const O = outside(U), { S, white } = U, sum = new Float32Array(CELLS), seen = new Uint16Array(CELLS), V = new Float32Array(DEPTH), pale = new Uint16Array(CELLS);
   let light = 0; const n = PATH.length, hid = new Uint8Array(n); if (front) for (let i = 0; i < n; i++) if (!refAt(B, i).blue) for (let z = -20; z <= 20; z++) hid[(i + z + n) % n] = 2;   // un dibujo que cruza el borde no es un doblez
            // dedos: se descartan junto con un margen, porque su contorno parece blanco
   if (!front) for (let i = 0; i < n; i++) { let k = 0; for (let j = OUT; j < OUT + 12; j++) { const o = (i * DEPTH + j) * 3, a = S[o] / white[0], b = S[o + 2] / white[2]; if (a > .25 && a - b > .18) k++; } if (k > 2) for (let z = -14; z <= 14; z++) hid[(i + z + n) % n] = 1; }

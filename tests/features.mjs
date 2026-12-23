@@ -14,7 +14,7 @@ d.text((1230,275),'#099',font=F,fill='black',anchor='ra');d.text((1230,325),'GEM
 c=Image.open('${CARD}').convert('RGB').resize((945,1320),Image.LANCZOS);im.paste(c,(247,500));im.save('${psa}')`]);
 execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-loop', '1', '-i', psa, '-frames:v', '4', '-pix_fmt', 'yuv420p', y]);
 const b = await chromium.launch({ proxy: { server: process.env.HTTPS_PROXY, bypass: 'localhost' }, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=' + y] });
-const x = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, permissions: ['camera'], acceptDownloads: true });
+const x = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, permissions: ['camera'], reducedMotion: 'reduce', acceptDownloads: true });
 await x.addInitScript(() => { const g = MediaDevices.prototype.getUserMedia; MediaDevices.prototype.getUserMedia = function () { return g.call(this, { video: { width: 1440, height: 2560 } }); }; });
 const p = await x.newPage(); p.on('pageerror', e => ok('sin errores JS', false, e.message)); await p.goto(`http://localhost:${port}/`);
 await p.waitForFunction(() => document.documentElement.dataset.visor === 'listo', null, { timeout: 30000 });
@@ -44,6 +44,8 @@ await p.reload(); await p.waitForFunction(() => document.documentElement.dataset
 await p.waitForSelector('html[data-offline=listo]', { state: 'attached', timeout: 20000 });
 await x.setOffline(true); s.close(); s.closeAllConnections?.(); await p.reload(); await p.waitForFunction(() => document.documentElement.dataset.visor === 'listo', null, { timeout: 30000 }).catch(() => {}); ok('abre y lee sin conexión', (await T('status')).startsWith('Apunta') || !(await p.locator('#panel').isHidden()), await T('status'));
 await find('en', 'BLK 99'); ok('sin red: precio guardado', (await T('pTrend')).includes('€'), await T('pTrend')); await p.click('#pClose'); await find('en', 'BLK 98'); ok('sin red y sin copia: no inventa', await T('verdict') === 'Sin conexión', await T('verdict'));
+// el precio cuenta hasta su valor (0,6 s) sin que el veredicto espere
+await p.click('#pClose'); await p.emulateMedia({ reducedMotion: 'no-preference' }); await find('en', 'BLK 99'); { const l = await p.evaluate(() => new Promise(r => { const l = [], t0 = performance.now(), f = () => { l.push(document.getElementById('pTrend').textContent); performance.now() - t0 < 1200 ? requestAnimationFrame(f) : r(l); }; f(); })), n = l.map(t => parseFloat(t.replace('.', '').replace(',', '.'))).filter(v => v >= 0); ok('el precio cuenta hacia arriba y acaba en su valor', n.every((v, i) => !i || v >= n[i - 1] - 1e-9) && n.at(-1) > 0, `${new Set(n).size} pasos, ${l.at(-1)}`); } await p.click('#pClose'); await p.emulateMedia({ reducedMotion: 'reduce' });
 await b.close();
 // PSA 10: respuestas con la forma documentada de PokeInvest (la red real exige una clave personal)
 { const b = await chromium.launch({ proxy: { server: process.env.HTTPS_PROXY, bypass: 'localhost' } }), { s, port } = await serve({ '/': ROOT + '/docs' }), x = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' }), p = await x.newPage(), calls = []; let mode = 200;

@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id), LS = localStorage;
 const num2 = n => n.toLocaleString('es-ES', n >= 1000 ? { maximumFractionDigits: 0, useGrouping: 'always' } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur = n => n == null ? '—' : num2(n) + ' €';
 const st = { west: 'en', lg: null, pct: Math.min(100, Math.max(1, +LS.pct || 80)), card: null, vars: [], vi: 0, ask: '', shot: '', busy: false, track: null, res: null, skip: null, pinned: false };
 const video = $('video'), votes = new Votes();
-let track, lastPsa = ''; const VERSION = 19;
+let track, lastPsa = ''; const VERSION = 20;
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
 const say = t => { if ($('status').textContent !== t) $('status').textContent = t; };
 let tt; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2200); };
@@ -72,6 +72,12 @@ function follow() {
   flow.x = flow.bx + (u - N + (u > 0 && u < S - 1 ? sub(E[b - 1], E[b], E[b + 1]) : 0)) / W; flow.y = flow.by + (v - N + (v > 0 && v < S - 1 ? sub(E[b - S], E[b], E[b + S]) : 0)) / H;
   if (Math.max(Math.abs(u - N), Math.abs(v - N)) > 2 || ++flow.age > 12) key();
 }
+/** Letra clara u oscura según lo que haya detrás: oscura solo si casi todo el fondo es claro, y sin parpadear en el límite. */
+const inks = { t: 0 };
+function ink(d, W, H, now) {
+  if (now - inks.t < 250) return; inks.t = now; const light = (id, a, b) => { const l = []; for (let y = Math.max(0, a / innerHeight * H | 0); y < Math.min(H, b / innerHeight * H); y += 5) for (let x = 4; x < W; x += 9) { const o = (y * W + x) * 4; l.push(d[o] * .3 + d[o + 1] * .6 + d[o + 2] * .1); } if (l.length < 20) return; l.sort((p, q) => p - q); const v = l[l.length * .15 | 0], e = $(id).dataset; if (v > 165) e.ink = 'dark'; else if (v < 140) delete e.ink; };
+  light('panel', 0, st.card ? box.top : 60); light('dock', innerHeight - box.dock, innerHeight); if ($('panel').dataset.ink) $('top').dataset.ink = 'dark'; else delete $('top').dataset.ink;
+}
 const backs = () => [...live.tracks.values()].filter(t => t.back && t.n > 1 && !t.miss).sort((a, b) => wide(b) - wide(a));
 /** Qué carta se está mirando de cerca para el desgaste: el dorso si lo hay; si no, el frontal de la ficha. */
 const subject = () => { const b = backs()[0]; if (b) return b.wear.n < 40 && b; const t = live.tracks.get(st.track); return t && !t.back && t.n > 2 && !t.miss && (t.wear.n < 40 || t.cen && !t.cen.done) && t; };
@@ -82,7 +88,7 @@ function send() {
   follow(); const was = live.at || [flow.x, flow.y], move = [flow.x - was[0], flow.y - was[1]]; live.at = [flow.x, flow.y];
   const [x, y, w, h] = view(), W = 432, H = Math.round(Math.min(1000, W * h / w)); if (small.width !== W || small.height !== H) { small.width = W; small.height = H; }
   sx.drawImage(video, x, y, w, h, 0, 0, W, H); live.text = !live.ocr && needText(); live.look = !live.wearing && subject(); live.print = !live.printing && toPrint(); live.check = !live.printing && !live.print && toCheck(); live.full = live.text || !!live.look || !!live.print || !!live.check; if (live.full) { const k = Math.min(1, 1440 / w); full.width = w * k; full.height = h * k; fx.imageSmoothingQuality = 'high'; fx.drawImage(video, x, y, w, h, 0, 0, full.width, full.height); }
-  const d = sx.getImageData(0, 0, W, H); live.busy = true; live.sent = now; eye.postMessage({ seq: ++live.seq, move, w: W, h: H, max: 3, buf: d.data.buffer }, [d.data.buffer]);
+  const d = sx.getImageData(0, 0, W, H); ink(d.data, W, H, now); live.busy = true; live.sent = now; eye.postMessage({ seq: ++live.seq, move, w: W, h: H, max: 3, buf: d.data.buffer }, [d.data.buffer]);
 }
 /** Posibles cartas de una ilustración: la occidental (EN/ES) y las japonesas, con reediciones. */
 function options(ids) {
@@ -245,7 +251,7 @@ function label(t) {
   if (t.back) { if (!t.el) { t.el = el('span', { className: 'tag' }); $('tags').append(t.el); } const r = t.res, txt = r?.ready ? 'Dorso: ' + LEVELS[r.level].toLowerCase() : t.far ? 'Dorso' : 'Mirando el dorso…'; if (t.el.textContent !== txt) t.el.textContent = txt; t.el.classList.toggle('worn', !!r?.ready && r.level > 0); t.el.hidden = !!st.card; t.el.classList.toggle('off', t.miss > 0); return; }
   const c = t.card || t.opts[0], p = priceOf(c), txt = p.s === 'ok' ? (p.v == null ? 'Sin precio' : (t.card || t.opts.length === 1 ? '' : '≈ ') + eur(p.v)) : p.s === 'mal' ? c.name : '…';
   if (!t.el) { t.el = el('button', { className: 'tag', onclick: () => { st.pinned = true; st.skip = null; st.ask = ''; $('pad').hidden = true; dock(); focus(t); } }); $('tags').append(t.el); }
-  if (t.el.textContent !== txt) t.el.textContent = txt; t.el.ariaLabel = `${c.name}, ${txt}`; t.v = p.v ?? 0; const on = st.track === t.id && !!st.card; t.el.classList.toggle('sel', on); t.el.dataset.v = on ? $('verdict').dataset.v : ''; t.el.classList.toggle('off', t.miss > 0); t.el.hidden = on && live.tracks.size === 1;   // el precio ya está arriba: no se repite encima de la carta
+  if (t.el.textContent !== txt) t.el.textContent = txt; t.el.ariaLabel = `${c.name}, ${txt}`; t.v = p.v ?? 0; const on = !!st.card && (st.track === t.id || live.tracks.size === 1 && t.opts[0].key === st.card.key); t.el.classList.toggle('sel', on); t.el.dataset.v = on ? $('verdict').dataset.v : ''; t.el.classList.toggle('off', t.miss > 0); t.el.hidden = on && live.tracks.size === 1;   // el precio ya está arriba: no se repite encima de la carta
 }
 /** Con varias a la vista, destaca la de más valor. */
 function stars() { const l = [...live.tracks.values()], m = Math.max(0, ...l.map(t => t.v || 0)); for (const t of l) t.el?.classList.toggle('best', l.length > 1 && m > 0 && t.v === m); }
@@ -272,7 +278,7 @@ const seenFront = () => !!st.wear?.front?.ready, wearLevel = () => Math.max(st.w
 /** Avisos de carta falsa ya confirmados. Que no haya ninguno no quiere decir que sea auténtica. */
 const doubts = () => { const r = st.doubt?.result(); return r ? [r.hp && 'los PS no son los de la carta oficial', r.metal && 'colores de carta metálica o dorada: en los sobres no salen'].filter(Boolean) : []; };
 /** Casilla de estado: título, valor y color. */
-const cell = (id, small, big, s) => { const [a, b] = $(id).children; if (a.textContent !== small) a.textContent = small; if (b.textContent !== big) b.textContent = big; $(id).dataset.s = s; };
+const cell = (id, small, big, s) => { const [a, b] = $(id).children; if (a.textContent !== small) a.textContent = small; if (b.textContent !== big) { b.textContent = big; pop(b); } $(id).dataset.s = s; };
 /** Centrado de cada cara, a la ficha: el dorso, solo si se ha girado la misma carta. */
 function centered(t) {
   const c = t.cen?.result(); if (!c || !st.card || (t.back ? t.mine !== st.card.key && !(performance.now() - (st.front || -1e9) < 30000) : st.track !== t.id)) return;
@@ -305,7 +311,7 @@ function tighten(t, quad) {
 }
 /** Marcas sobre la carta. Los letreros, solo de lo más importante: el resto ya se ve dibujado. */
 function drawWear(t, q, W, H, a) {
-  const M = homography(q), mid = at(M, .5, .5), used = [], top = $('panel').hidden ? 60 : $('panel').getBoundingClientRect().bottom, low = H - $('dock').offsetHeight - 14; lx.font = '700 12px system-ui,sans-serif'; lx.textBaseline = 'middle';
+  const M = homography(q), mid = at(M, .5, .5), used = [], top = box.top, low = H - box.dock - 14; lx.font = '700 12px system-ui,sans-serif'; lx.textBaseline = 'middle';
   const line = (pts, w, c) => { lx.strokeStyle = c; lx.lineWidth = w; lx.beginPath(); pts.forEach((p, i) => i ? lx.lineTo(...p) : lx.moveTo(...p)); lx.stroke(); }, col = t.res.level > 1 ? '#ff8a3d' : '#ffd54a';
   const runs = []; for (const m of t.res.marks) { const c = m.cells.slice().sort((x, y) => x - y); let r = null; for (const k of c) { if (r && k - r[1] < 2) r[1] = k; else runs.push(r = [k, k]); } }
   for (const [x, y] of runs) { const pts = []; for (let k = x; k <= y; k++) for (const h of k === x ? [-.5, 0, .5] : [0, .5]) { const p = cellAt(k, h); pts.push(at(M, p.x, p.y)); } lx.globalAlpha = .3 * a; line(pts, 13, col); lx.globalAlpha = a; line(pts, 2.5, col); }
@@ -313,19 +319,20 @@ function drawWear(t, q, W, H, a) {
   const F = t.res.folds, tags = [...F.slice(0, 1).map(f => ({ txt: F.length > 1 ? F.length + ' dobleces' : 'Doblez', c: cellAt(f.cell) })), ...t.res.marks.slice(0, 2).map(m => ({ txt: NAMES[m.part][0].toUpperCase() + NAMES[m.part].slice(1), c: cellAt(m.cells[m.cells.length >> 1]) }))];
   for (const { txt, c } of tags) {
     const p = at(M, c.x, c.y); if (p[0] < -4 || p[0] > W + 4 || p[1] < top || p[1] > low) continue; const w = lx.measureText(txt).width + 8, x = Math.max(6, Math.min(W - w - 6, p[0] + (mid[0] - p[0]) * .35 - w / 2)); let y = p[1] + (mid[1] - p[1]) * .16; while (used.some(u => Math.abs(u[1] - y) < 28 && x < u[0] + u[2] && u[0] < x + w)) y += 28; if (y > Math.min(low, Math.max(...q.map(p => p[1])) - 8)) continue; used.push([x, y, w]);
-    line([p, [x + w / 2, y]], 1.2, col); lx.strokeStyle = 'rgba(0,0,0,.9)'; lx.lineWidth = 3.5; lx.strokeText(txt, x + 4, y + .5); lx.fillStyle = '#fff'; lx.fillText(txt, x + 4, y + .5);
+    line([p, [x + w / 2, y]], 1.2, col); lx.fillStyle = '#fff'; lx.shadowColor = 'rgba(0,0,0,.75)'; for (const b of [10, 5]) { lx.shadowBlur = b; lx.fillText(txt, x + 4, y + .5); } lx.shadowBlur = 0; lx.shadowColor = 'transparent';
   }
   lx.globalAlpha = 1;
 }
-const L = $('lines'), lx = L.getContext('2d');
+const L = $('lines'), lx = L.getContext('2d'), box = { top: 60, dock: 60, t: 0 };
+const measure = () => { const P = $('panel'); box.top = P.hidden ? 60 : P.offsetTop + P.offsetHeight; box.dock = $('dock').offsetHeight; }; new ResizeObserver(measure).observe($('panel')); new ResizeObserver(measure).observe($('dock'));
 function draw() {
   const r = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight; if (L.width !== Math.round(W * r) || L.height !== Math.round(H * r)) { L.width = Math.round(W * r); L.height = Math.round(H * r); }
   lx.setTransform(r, 0, 0, r, 0, 0); lx.clearRect(0, 0, W, H); lx.lineCap = 'round'; lx.lineJoin = 'round';
-  follow();
+  follow(); const now = performance.now(), dt = Math.min(100, now - box.t); box.t = now;
   for (const t of live.tracks.values()) {
-    if (t.n < 2 || !t.quad) continue; const to = here(t.quad, t.at), mx = flow.x - t.was[0], my = flow.y - t.was[1]; t.was = [flow.x, flow.y]; t.draw.forEach((p, i) => { p[0] += mx; p[1] += my; p[0] += (to[i][0] - p[0]) * .5; p[1] += (to[i][1] - p[1]) * .5; });
-    const q = t.draw.map(p => [p[0] * W, p[1] * H]); const calm = !t.miss && Math.hypot(mx * W, my * H) < 7; t.fade = Math.max(0, Math.min(1, (t.fade || 0) + (calm ? .12 : -.25))); if (t.res?.level && t.res.ready && t.fade > .05) drawWear(t, q, W, H, t.fade);
-    if (t.el) { const w = t.el.offsetWidth, cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, by = Math.max(...q.map(p => p[1])); t.el.style.transform = `translate(${Math.round(Math.max(4, Math.min(W - w - 4, cx - w / 2)))}px,${Math.round(Math.max(70, Math.min(H - $('dock').offsetHeight - 40, t.back ? by + 10 : by - 40)))}px)`; }
+    if (t.n < 2 || !t.quad) continue; const to = here(t.quad, t.at), mx = flow.x - t.was[0], my = flow.y - t.was[1]; t.was = [flow.x, flow.y]; const gap = Math.max(...to.map((p, i) => Math.hypot((p[0] - t.draw[i][0] - mx) * W, (p[1] - t.draw[i][1] - my) * H))), ease = 1 - Math.exp(-dt / (gap > 14 ? 22 : gap > 4 ? 45 : 110)); t.draw.forEach((p, i) => { p[0] += mx; p[1] += my; p[0] += (to[i][0] - p[0]) * ease; p[1] += (to[i][1] - p[1]) * ease; });   // quieta, muy suave; si se mueve, rápida
+    const q = t.draw.map(p => [p[0] * W, p[1] * H]); const calm = !t.miss && Math.hypot(mx * W, my * H) < 7; t.fade = Math.max(0, Math.min(1, (t.fade || 0) + (calm ? dt / 140 : -dt / 70))); if (t.res?.level && t.res.ready && t.fade > .05) drawWear(t, q, W, H, t.fade);
+    if (t.el) { if (t.said !== t.el.textContent) { t.said = t.el.textContent; t.w = t.el.offsetWidth; } const w = t.w || (t.w = t.el.offsetWidth), cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, by = Math.max(...q.map(p => p[1])); t.el.style.transform = `translate3d(${Math.max(4, Math.min(W - w - 4, cx - w / 2)).toFixed(1)}px,${Math.max(70, Math.min(H - box.dock - 40, t.back ? by + 10 : by - 40)).toFixed(1)}px,0)`; }
   }
   requestAnimationFrame(draw);
 }
@@ -375,22 +382,32 @@ export const compensa = (piden, tendencia, pct) => Math.round(piden * 100) <= Ma
 /** 'si', 'no' u 'ojo'. Con el dorso claramente gastado nunca sale verde: la tendencia es de cartas en buen estado, así que por encima de DESDE no compensa y por debajo hay que mirarla. */
 export const veredicto = (piden, p, pct, nivel = 0) => !compensa(piden, p.trend, pct) ? 'no' : nivel < 2 ? 'si' : p.low && piden > p.low ? 'no' : 'ojo';
 const SAYS = { si: 'COMPRAR', no: 'NO COMPRAR', ojo: 'MÍRALA BIEN' };
+/** El precio cuenta hasta su valor: 0,6 s, arranca suave y frena al llegar. Si cambia, sigue desde donde iba. Las cuentas de la app usan siempre el valor final. */
+const still = matchMedia('(prefers-reduced-motion: reduce)'), rolls = new Map();
+function roll(id, to, show = eur, wait = '—', delay = 0) {
+  const n = $(id), r = rolls.get(id) || { v: 0 }; rolls.set(id, r); const goal = to == null ? wait : show(to); if (r.goal === goal) return; r.goal = goal; cancelAnimationFrame(r.f); n.classList.toggle('long', goal.length > 7);
+  if (to == null || still.matches || document.hidden) { r.v = to == null ? 0 : to; n.textContent = goal; return; }
+  const from = r.v, t0 = performance.now() + delay; if (!from) pop(n, delay);
+  const step = now => { const k = Math.max(0, Math.min(1, (now - t0) / 600)), e = k < .5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2; r.v = from + (to - from) * e; n.textContent = k < 1 ? show(r.v) : goal; if (k < 1) r.f = requestAnimationFrame(step); }; step(performance.now());
+}
+/** Entrada corta de algo que acaba de aparecer o de cambiar. */
+const pop = (n, delay = 0, big) => { if (!still.matches) n.animate?.(big ? [{ opacity: 0, scale: .82 }, { opacity: 1, scale: 1.05, offset: .6 }, { opacity: 1, scale: 1 }] : [{ opacity: 0, translate: '0 5px' }, { opacity: 1, translate: '0 0' }], { duration: big ? 320 : 240, delay, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' }); };
 /** Los precios largos, en letra algo menor: nunca cortados. */
-const fit = () => { for (const k of ['pLow', 'pTrend', 'pTen', 'pAsk']) $(k).classList.toggle('long', $(k).textContent.length > 7); };
+const fit = () => { for (const k of ['pAsk']) $(k).classList.toggle('long', $(k).textContent.length > 7); };
 /** Lo de abajo va en una sola columna: veredicto, teclado y botones. */
 function dock() { const pad = !$('pad').hidden; $('vBar').hidden = !st.card || !pad && !$('verdict').textContent; $('nav').hidden = pad; $('top').hidden = !!st.card; }
 function paint() {
   const p = price(), a = askN(), has = a > 0, t = p?.trend, V = $('verdict');
-  $('pLow').textContent = st.load ? '…' : eur(p?.low); $('pTrend').textContent = st.load ? '…' : eur(t);
+  roll('pLow', st.load ? null : p?.low, eur, st.load ? '…' : '—'); roll('pTrend', st.load ? null : t, eur, st.load ? '…' : '—', 90);
   $('pTrend').className = has && t ? (t > a ? 'up' : t < a ? 'down' : '') : '';
   $('pAsk').textContent = st.ask ? st.ask + ' €' : '';
   $('pAvg').textContent = st.load || !p ? '' : 'Media de venta: ' + [[30, p.avg30], [7, p.avg7], [1, p.avg1]].map(([d, v]) => `${d} d ${v == null ? '—' : num2(v)}`).join(' · ') + '\u00a0€';
   const fake = doubts().length > 0; let v = '', big = '', sub = '';
   if (!st.load) {
     if (fake) { v = 'no'; big = 'POSIBLE FALSA'; sub = 'toca FALSA para ver por qué'; } else if (st.fail) big = 'Sin conexión'; else if (!t) big = 'Sin precio'; else if (st.res) big = has ? 'Confirmando edición…' : '';
-    else if (has) { v = veredicto(a, p, st.pct, wearLevel()); big = SAYS[v]; sub = `${Math.round(a / t * 100)} % de la tendencia` + (v === 'ojo' ? ', pero tiene desgaste' : ''); }
+    else if (has) { v = veredicto(a, p, st.pct, wearLevel()); big = SAYS[v]; const k = Math.round(a / t * 100) + ' %'; sub = v === 'no' && compensa(a, t, st.pct) ? k + ', pero gastada y más cara que DESDE' : k + ' de la tendencia' + (v === 'ojo' ? ', pero tiene desgaste' : ''); }
   }
-  V.textContent = big; $('vSub').textContent = sub || (big ? '' : 'Escribe cuánto piden'); V.dataset.v = $('vBar').dataset.v = v; $('bAsk').dataset.v = has ? v : ''; dock();
+  if (V.textContent !== big) { V.textContent = big; if (big) pop(V, 0, true); } $('vSub').textContent = sub || (big ? '' : 'Escribe cuánto piden'); V.dataset.v = $('vBar').dataset.v = v; $('bAsk').dataset.v = has ? v : ''; dock();
   $('pVars').replaceChildren(...(st.vars.length > 1 ? st.vars.map((v, i) => el('button', { textContent: v.label, className: i === st.vi ? 'on' : '', onclick: () => { st.vi = i; paint(); } })) : []));
   noteUI(); wearLine(); centerLine(); psa10(); fit(); for (const t of live.tracks.values()) if (t.n > 1 && !t.back) label(t);
 }
@@ -400,14 +417,14 @@ const ebay = c => {
   return 'https://www.ebay.com/sch/i.html?' + new URLSearchParams({ _nkw: [(en || c).name, c.num, c.lang === 'ja' ? 'Japanese' : (en || c).setName, /^(Normal|Holo)?$/.test(v) ? '' : v, '"PSA 10"'].filter(Boolean).join(' '), LH_Sold: 1, LH_Complete: 1 });
 };
 function psa10() {
-  const c = st.card, v = st.vars[st.vi], B = $('pTen'), N = $('pTenNote'), k = `${c.key}|${st.vi}|${LS.pokeinvest || ''}`, I = $('pTenInfo'), link = (t = '', b = '—') => { I.textContent = ''; B.textContent = b; B.className = b === '—' ? '' : 'link'; N.textContent = t; $('pPsa').href = ebay(c); };
-  if (st.load || st.res) { st.ten = ''; clearTimeout(st.tenT); B.className = ''; B.textContent = '…'; N.textContent = I.textContent = ''; $('pPsa').href = ebay(c); return; }
+  const c = st.card, v = st.vars[st.vi], B = $('pTen'), N = $('pTenNote'), k = `${c.key}|${st.vi}|${LS.pokeinvest || ''}`, I = $('pTenInfo'), link = (t = '', b = '—') => { I.textContent = ''; B.className = b === '—' ? '' : 'link'; roll('pTen', null, eur, b); N.textContent = t; $('pPsa').href = ebay(c); };
+  if (st.load || st.res) { st.ten = ''; clearTimeout(st.tenT); B.className = ''; roll('pTen', null, eur, '…'); N.textContent = I.textContent = ''; $('pPsa').href = ebay(c); return; }
   if (st.ten === k) return; st.ten = k; clearTimeout(st.tenT); if (!LS.pokeinvest) return link('', 'Activar'); link(); if (!v?.tcg) return;
-  B.className = ''; B.textContent = '…';
+  B.className = ''; roll('pTen', null, eur, '…');
   st.tenT = setTimeout(async () => {                             // espera a que la carta se quede quieta: cada consulta cuenta
     let r, bad; try { r = await fetchPsa(v, LS.pokeinvest); } catch (e) { bad = e.status === 401 ? 'PSA 10: clave no válida, revísala en Ajustes' : e.status === 429 ? 'PSA 10: consultas del mes agotadas' : 'PSA 10: fuente no disponible ahora'; }
     if (st.ten !== k) return; if (bad) return link(bad);
-    $('pPsa').href = r.url || ebay(c); const e = usdRate(); B.textContent = r.usd ? e ? eur(r.usd * e) : num2(r.usd) + ' $' : '—';
+    $('pPsa').href = r.url || ebay(c); const e = usdRate(); r.usd ? e ? roll('pTen', r.usd * e) : roll('pTen', r.usd, v => num2(v) + ' $') : roll('pTen', null);
     fit(); I.textContent = r.usd ? `PSA 10${c.lang === 'es' ? ' en inglés' : ''}: ${r.last ? 'última venta' + (r.date ? ' ' + new Date(r.date).toLocaleDateString('es-ES') : '') : `mediana de ${r.n} ventas en ${r.days} días`}.` : 'PSA 10: sin ventas registradas.'; N.replaceChildren(el('a', { href: 'https://www.pokeinvest.io', target: '_blank', rel: 'noopener', textContent: 'Prices by PokeInvest' }));
   }, 700);
 }

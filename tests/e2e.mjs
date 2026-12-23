@@ -4,7 +4,7 @@ const [img, lang, ask, png, base] = process.argv.slice(2), y4m = path.join(os.tm
 if (img !== '-') execFileSync('python3', [ROOT + '/tests/scene.py', img, y4m]);
 const { s, port } = await serve({ '/': ROOT + '/docs' }), url = base || `http://localhost:${port}/`;
 const b = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost' } : undefined, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', ...(img !== '-' ? ['--use-file-for-fake-video-capture=' + y4m] : [])] });
-const x = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, permissions: ['camera'] });
+const x = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, permissions: ['camera'], reducedMotion: 'reduce' });
 // Chromium de escritorio no gira el sensor como un móvil: se pide el vídeo vertical tal cual
 await x.addInitScript(() => { const g = MediaDevices.prototype.getUserMedia; MediaDevices.prototype.getUserMedia = function (c) { return g.call(this, { video: { width: 1440, height: 2560 } }); }; });
 const p = await x.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('requestfailed', r => errs.push(r.url() + ' ' + r.failure()?.errorText)); p.on('console', m => !/Estimating resolution/.test(m.text()) && m.type() !== 'log' && errs.push(m.text()));
