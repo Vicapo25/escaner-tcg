@@ -93,10 +93,18 @@ function coarse(img, quad, opt) {
   }
   const E = P.map((p, g) => vote(p, len[g], 3)); return E.filter(Boolean).length < 2 ? quad : move(quad, E);
 }
+/** Por delante el borde puede ser de cualquier color: el filo es el primer salto claro viniendo de fuera. */
+function rim({ S, white }) {
+  return [0, 2, 4, 6].map(part => {
+    const P = []; let k = 0; for (let i = 0; i < PATH.length; i++) { if (PATH[i][4] !== part) continue; k++; if (i % 6) continue; const D = []; let top = 0; for (let j = 2; j < DEPTH - 2; j++) { const a = (i * DEPTH + j - 2) * 3, b = (i * DEPTH + j + 2) * 3; let d = 0; if (S[a] < 0 || S[b] < 0) d = 0; else for (let c = 0; c < 3; c++) d += Math.abs(S[b + c] - S[a + c]) / white[c]; D[j] = d; if (d > top) top = d; }
+      if (top < .3) continue; for (let j = 3; j < DEPTH - 3; j++) if (D[j] > top * .6 && D[j] >= D[j - 1] && D[j] >= D[j + 1]) { P.push([k, j - OUT + .5]); break; } }
+    return vote(P, k, 1.6);
+  });
+}
 /** Encaja el marco con el borde real de la carta. */
 function refine(img, quad, opt) {
   let q = opt.front ? quad : coarse(img, quad, opt), found = [];
-  for (let t = 0; t < 2; t++) { const U = unroll(img, q, null, opt); if (!U) return null; const E = edges(U, border(U)); found = E.map(Boolean); if (found.filter(Boolean).length < (opt.part ? 1 : 2)) return null; q = move(q, E); }
+  for (let t = 0; t < 2; t++) { const U = unroll(img, q, null, opt); if (!U) return null; const E = opt.front ? rim(U) : edges(U, border(U)); found = E.map(Boolean); if (found.filter(Boolean).length < (opt.part ? 1 : 2)) return null; q = move(q, E); }
   return { q, found };
 }
 /** Dobleces: líneas más claras que lo que tienen a ambos lados y que cruzan el borde azul entero. Las esquinas no se miran: su curva gastada engaña. Devuelve [posición en el filo, posición dentro]. */
@@ -115,6 +123,15 @@ function creases({ S, white, front }, hid) {
   }
   return out.map(x => [x.i, x.e]);
 }
+/** Puntos blancos pequeños (desde medio milímetro) en el mismo filo: más claros que el filo a ambos lados. Un reflejo suave aclara también a sus vecinos y no cuenta. Devuelve [posición, largo, fuerza]. */
+const SPOT = { back: .09, front: .16, min: 3, max: 60 };
+function spots({ S, white, front }, B, hid) {
+  const n = PATH.length, e = new Float32Array(n).fill(-1), inn = new Float32Array(n), amb = new Uint8Array(n), out = [];
+  for (let i = 0; i < n; i++) { if (hid[i] === 1) continue; const { r } = refAt(B, i), lo = Math.min(...r); if (lo < 0 || lo > .8) continue; let b = 0, g = 0; for (let j = 1; j < 9; j++) { const o = (i * DEPTH + OUT + j) * 3; if (S[o] < 0) { b = -1; break; } const a = Math.min(S[o] / white[0], S[o + 1] / white[1], S[o + 2] / white[2]); if (a > b) b = a; if (j > 3 && a > inn[i]) inn[i] = a; } if (b < 0) continue; for (const j of [3, 5, 7, 9]) { const o = (i * DEPTH + j) * 3; g = Math.max(g, Math.min(S[o] / white[0], S[o + 1] / white[1], S[o + 2] / white[2])); } e[i] = b; if (g > b - .05) amb[i] = 1; }   // si lo de fuera es igual de claro, puede ser el fondo asomando
+  const base = new Float32Array(n); for (let i = 0; i < n; i += 4) { const L = [], R = []; for (let k = 10; k <= 58; k += 3) { const a = (i - k + n) % n, b = (i + k) % n; if (e[a] >= 0) L.push(inn[a]); if (e[b] >= 0) R.push(inn[b]); } const v = L.length > 8 && R.length > 8 ? Math.max(med(L), med(R)) : 9; for (let z = 0; z < 4 && i + z < n; z++) base[i + z] = v; }
+  for (let i = 0, a = -1, f = 0; i <= n; i++) { const d = i < n && e[i] >= 0 && !amb[i] ? e[i] - base[i] : -1; if (d > (front ? SPOT.front : SPOT.back)) { if (a < 0) { a = i; f = 0; } f = Math.max(f, d); } else if (a >= 0) { const l = i - a; if (l >= SPOT.min && l <= SPOT.max) out.push([a + l / 2, l, f]); a = -1; } }
+  const ok = new Uint8Array(n); for (let i = 0; i < n; i++) ok[i] = e[i] >= 0 && base[i] < 9 ? 1 : 0; return { out, ok };
+}
 /** Extremos (0-1 de la carta) de un doblez que cruza el borde. */
 export const creaseLine = ([i, e]) => { const p = PATH[Math.round(i)], q = PATH[Math.min(PATH.length - 1, Math.max(0, Math.round(e)))]; return [[p[0] / CARD, p[1] / H], [(q[0] + q[2] * 26) / CARD, (q[1] + q[3] * 26) / H]]; };
 /** Una mirada: por celda, blanco (grosor medio en unidades), -1 si ese trozo no se ve bien o -2 si está claro en todo su ancho (brillo o rotura). */
@@ -132,27 +149,34 @@ export function inspect(img, quad, opt = {}) {
     for (let j = from; j < 18 && gap < 2; j++) { if (V[OUT + j] > T) { w++; gap = 0; } else gap++; }
     if (w > 1) sum[c] += Math.min(w + from, 14);
   }
-  return { quad: q, px: Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), light: light / n, folds: creases(U, hid), cells: Array.from(sum, (v, c) => seen[c] < CELL * .5 ? (pale[c] > CELL * .3 ? -2 : -1) : v / seen[c]) };
+  return { quad: q, px: Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), light: light / n, folds: creases(U, hid), spots: spots(U, B, hid), cells: Array.from(sum, (v, c) => seen[c] < CELL * .5 ? (pale[c] > CELL * .3 ? -2 : -1) : v / seen[c]) };
 }
 /** Acumula varias miradas: solo cuenta lo que se repite. Los brillos se mueven; el desgaste no. */
 export class Wear {
-  constructor(front) { this.front = front; this.n = 0; this.light = 0; this.hits = new Float32Array(CELLS); this.seen = new Float32Array(CELLS); this.looks = new Uint16Array(CELLS); this.size = new Float32Array(CELLS); this.pale = new Float32Array(CELLS); this.folds = []; }
+  constructor(front) { this.front = front; this.n = 0; this.light = 0; this.hits = new Float32Array(CELLS); this.seen = new Float32Array(CELLS); this.looks = new Uint16Array(CELLS); this.size = new Float32Array(CELLS); this.pale = new Float32Array(CELLS); this.folds = []; this.dots = []; this.eyes = new Uint16Array(CELLS); }
   /** De cerca se ve mejor: esas miradas pesan más y mandan sobre lo que de lejos no se distinguía. */
   add(r) {
     this.n++; this.light += r.light; const w = Math.max(1, Math.min(4, (r.px / 900) ** 2 || 1)); for (const [i, e] of r.folds || []) { const f = this.folds.find(f => Math.abs(f.i / f.n - i) < 14 && f.last !== this.n); if (f) { f.n++; f.i += i; f.e += e; f.last = this.n; } else this.folds.push({ n: 1, i, e, last: this.n }); }
+    if (r.spots) for (let c = 0; c < CELLS; c++) this.eyes[c] += r.spots.ok[Math.min(PATH.length - 1, c * CELL + 8)]; for (const [i, l, f] of r.spots?.out || []) { const s = this.dots.find(s => Math.abs(s.i / s.n - i) < 9 && s.last !== this.n); if (s) { s.n++; s.i += i; s.l += l; s.f += f; s.last = this.n; } else this.dots.push({ n: 1, i, l, f, last: this.n }); }
     r.cells.forEach((v, c) => { if (v < 0) { if (v === -2) this.pale[c]++; return; } this.looks[c]++; this.seen[c] += w; if (v > MIN) { this.hits[c] += w; this.size[c] += v * w; } }); return this; }
   result() {
     const ok = c => this.looks[c] >= 3, sure = Array.from({ length: CELLS }, (_, c) => ok(c) && this.hits[c] / this.seen[c] >= .6), wide = c => this.pale[c] >= 3 && this.pale[c] > this.n * .4, full = sure.slice(), marks = [];
     // claro en todo el ancho: solo es rotura si está entre dos tramos ya confirmados; suelto puede ser un brillo
     for (let c = 0; c < CELLS; c++) if (sure[c]) { let k = 1, no = 0; while (k < 14 && !sure[(c + k) % CELLS] && (wide((c + k) % CELLS) || ++no < 2)) k++; if (k - no > 1 && sure[(c + k) % CELLS]) for (let z = 1; z < k; z++) full[(c + z) % CELLS] = true; }
+    // por delante, un lado blanco de punta a punta es el diseño de la carta, no un daño
+    if (this.front) for (const k of [0, 2, 4, 6]) { const l = []; for (let c = 0; c < CELLS; c++) if (cellAt(c).part === k) l.push(c); if (l.filter(c => full[c]).length > l.length * .45) for (const c of l) full[c] = sure[c] = false; }
     const on = c => full[c], size = c => sure[c] ? this.size[c] / this.hits[c] : 14; let area = 0, view = 0;
     for (let c = 0; c < CELLS; c++) { if (ok(c) || on(c)) view++; if (on(c)) area += size(c); }
     for (let c = 0; c < CELLS; c++) if (on(c)) { const { part } = cellAt(c); let m = marks.find(x => x.part === part); if (!m) marks.push(m = { part, cells: [], size: 0 }); m.cells.push(c); m.size += size(c); }
     // un filo fino y suelto en un lado recto es el canto brillando con luz lateral, no desgaste: el de verdad es más grueso, está en varias zonas o en una esquina
     if (!this.front && marks.length && area < 6 && marks.every(m => m.part % 2 === 0 || m.size < 2)) { marks.length = 0; area = 0; }
     if (this.front && marks.length && area < 12) { marks.length = 0; area = 0; }   // por delante un brillo suelto engaña: hace falta algo más que una celda
+    // puntos pequeños: valen si salen siempre en el mismo sitio. Por delante el dibujo y el foil engañan más: hace falta verlo más veces y que haya más de uno
+    const need = this.front ? [6, .4, .2] : [3, .3, 0], cellOf = d => Math.min(CELLS - 1, d.i / d.n / CELL | 0), dots = this.dots.filter(d => { const e = this.eyes[cellOf(d)]; return e >= need[0] && d.n >= Math.max(3, e * need[1]) && d.f / d.n >= need[2] && !full[cellOf(d)]; }), long = dots.reduce((a, d) => a + d.l / d.n, 0); if (this.front && long < 24) dots.length = 0;
+    for (const d of dots) { const c = cellOf(d), { part } = cellAt(c); let m = marks.find(x => x.part === part); if (!m) marks.push(m = { part, cells: [], size: 0, dot: true }); if (!m.cells.includes(c)) m.cells.push(c); m.size += Math.min(1.5, d.l / d.n / 16); }
+    const many = this.front && dots.length > 3 && long > 70; view = 0; for (let c = 0; c < CELLS; c++) if (ok(c) || on(c) || this.eyes[c] > 2) view++;
     const pct = area / CELLS / 14 * 100, folds = this.folds.filter(f => f.n >= Math.max(3, (this.looks[f.i / f.n / CELL | 0] || this.n) * .5)).map(f => { const at = [f.i / f.n, f.e / f.n]; return { part: PATH[Math.round(at[0])][4], at, cell: at[0] / CELL | 0 }; });
-    return { n: this.n, ready: this.n >= 3 && view > CELLS * .4, view: view / CELLS, light: this.light / this.n > .5, marks: marks.sort((a, b) => b.size - a.size), pct, folds, level: Math.max(!marks.length ? 0 : pct < LIGHT ? 1 : pct < HEAVY ? 2 : 3, Math.min(folds.length, 2) && 1 + Math.min(folds.length, 2)) };
+    return { n: this.n, ready: this.n >= (this.front ? 6 : 3) && view > CELLS * .4, view: view / CELLS, light: this.light / this.n > .5, marks: marks.sort((a, b) => b.size - a.size), pct, folds, level: Math.max(!marks.length ? 0 : pct < LIGHT ? (many ? 2 : 1) : pct < HEAVY ? 2 : 3, Math.min(folds.length, 2) && 1 + Math.min(folds.length, 2)) };
   }
 }
 const MIN = .6, LIGHT = .8, HEAVY = 3;

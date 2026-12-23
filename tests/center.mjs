@@ -20,7 +20,7 @@ const { s, port } = await serve({ '/': ROOT + '/docs' }), b = await chromium.lau
 const x = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, permissions: ['camera'] });
 await x.addInitScript(([W, H]) => { const g = MediaDevices.prototype.getUserMedia; MediaDevices.prototype.getUserMedia = function () { return g.call(this, { video: { width: W, height: H } }); }; }, [W, H]);
 const p = await x.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message)); await p.goto(base && base !== '-' ? base : `http://localhost:${port}/`); await p.waitForFunction(() => document.documentElement.dataset.visor === 'listo', null, { timeout: 40000 });
-const t0 = Date.now(), get = () => p.evaluate(() => ['pName', 'pWear', 'pCenter'].map(i => document.getElementById(i).textContent)); let last = '';
+const t0 = Date.now(), get = () => p.evaluate(() => ['pName', 'pWear', 'pCenter', 'cFake'].map(i => document.getElementById(i).textContent)); let last = '';
 while (Date.now() - t0 < 30000) { const v = (await get()).join(' | '); if (v !== last) console.log(' ', ((Date.now() - t0) / 1000).toFixed(1), last = v); if (/delante .*detrás/.test(v)) break; await p.waitForTimeout(150); }
-await p.waitForTimeout(1200); await p.screenshot({ path: out }); console.log('  →', (await get()).join(' | '), '| panel', await p.evaluate(() => Math.round(document.getElementById('panel').getBoundingClientRect().height)), 'px');
+await p.waitForTimeout(1200); await p.screenshot({ path: out, timeout: 60000 }); console.log('  →', (await get()).join(' | '), '| panel', await p.evaluate(() => Math.round(document.getElementById('panel').getBoundingClientRect().height)), 'px');
 console.log(errs.length ? 'ERRORES ' + errs.join(' ; ') : 'sin errores'); await b.close(); s.close(); fs.rmSync(y, { force: true });

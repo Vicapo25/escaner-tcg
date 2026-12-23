@@ -25,8 +25,8 @@
   <p id="live"><i></i><b>Escáner</b><span id="count"></span></p>
   <div class="tools">
     <button id="bZoom" class="ico" hidden aria-label="Zoom">1×</button>
-    <button id="bTorch" class="ico" hidden aria-label="Linterna">☀</button>
-    <button id="bSet" class="ico" aria-label="Ajustes">⚙</button>
+    <button id="bTorch" class="ico" hidden aria-label="Linterna"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L5 14h6l-1 8 9-13h-6z"/></svg></button>
+    <button id="bSet" class="ico" aria-label="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
   </div>
 </header>
 
@@ -34,15 +34,10 @@
 <a id="psa" hidden target="_blank" rel="noopener"></a>
 <button id="start" hidden>Activar cámara</button>
 
-<nav id="nav">
-  <button id="bFind">Buscar a mano</button>
-  <button id="bCol">Mi colección</button>
-</nav>
-
 <section id="panel" hidden aria-label="Resultado">
   <div class="head"><img id="pImg" alt=""><div class="who"><h1 id="pName"></h1><p id="pMeta"></p></div>
     <div class="seg" id="langs" role="group" aria-label="Idioma de la carta"><button data-l="en">EN</button><button data-l="es">ES</button><button data-l="ja">JP</button></div>
-    <button id="pClose" class="ico" aria-label="Siguiente carta">✕</button></div>
+    <button id="pClose" class="ico" aria-label="Siguiente carta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div id="pVars" class="chips"></div>
   <div class="nums">
     <div><span>DESDE</span><b id="pLow">—</b></div>
@@ -50,30 +45,39 @@
     <a id="pPsa" target="_blank" rel="noopener"><span>PSA 10</span><b id="pTen">—</b></a>
     <button class="ask" id="bAsk"><span>PIDEN</span><b id="pAsk"></b></button>
   </div>
-  <div class="foot2"><div><p id="pNote" class="info"></p><p id="pAvg"></p></div><div id="verdict" data-v="" role="status"></div></div>
-  <button id="pState" aria-expanded="false" aria-label="Estado de la carta. Toca para ver el detalle"><span id="cWear"><small></small><b></b></span><span id="cCenter"><small></small><b></b></span></button>
-  <div id="pMore" hidden><p id="pWear" class="info"></p><p id="pCenter" class="info"></p></div><p id="pTenNote" class="info"></p>
+  <button id="pState" class="nums" aria-expanded="false" aria-label="Estado de la carta. Toca para ver el detalle"><span id="cFront"><small></small><b></b></span><span id="cBack"><small></small><b></b></span><span id="cCenter"><small></small><b></b></span><span id="cFake"><small></small><b></b></span></button>
+  <div id="pMore" hidden><p id="pWear"></p><p id="pCenter"></p><p id="pFake"></p><p id="pAvg"></p></div>
+  <p id="pNote" class="info"></p><p id="pTenNote" class="info"></p>
 </section>
-<section id="pad" hidden aria-label="Precio que piden"><div id="keys"></div><div class="row"><button id="bNext">Seguir escaneando</button><button id="bSave">Guardar</button></div></section>
+<p id="near" role="status" hidden>Desenfocada. Aléjate un poco <button id="bTry">Vale</button></p>
 
-<section id="choose" class="sheet" hidden aria-label="Elegir carta"><div class="bar"><h2>¿Cuál es?</h2><button class="ico close" aria-label="Cerrar">✕</button></div><div class="results" id="chooseList"></div></section>
+<div id="dock">
+<button id="vBar" data-v="" hidden><b id="verdict" data-v="" role="status"></b><span id="vSub"></span></button>
+<section id="pad" hidden aria-label="Precio que piden"><div id="keys"></div><div class="row"><button id="bNext">Seguir escaneando</button><button id="bSave">Guardar</button></div></section>
+<nav id="nav">
+  <button id="bFind">Buscar a mano</button>
+  <button id="bCol">Mi colección</button>
+</nav>
+</div>
+
+<section id="choose" class="sheet" hidden aria-label="Elegir carta"><div class="bar"><h2>¿Cuál es?</h2><button class="ico close" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="results" id="chooseList"></div></section>
 
 <section id="find" class="sheet" hidden aria-label="Buscar carta">
-  <div class="bar"><h2>Buscar</h2><button class="ico close" aria-label="Cerrar">✕</button></div>
+  <div class="bar"><h2>Buscar</h2><button class="ico close" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <input id="q" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="099/086 · BLK 99 · nombre" aria-label="Número, set o nombre">
   <a id="qPsa" hidden target="_blank" rel="noopener"></a>
   <div class="results" id="found"></div>
 </section>
 
 <section id="col" class="sheet" hidden aria-label="Mi colección">
-  <div class="bar"><h2>Mi colección</h2><button class="ico close" aria-label="Cerrar">✕</button></div>
+  <div class="bar"><h2>Mi colección</h2><button class="ico close" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="row"><div class="seg" id="colF"><button data-f="">Todas</button><button data-f="en">EN</button><button data-f="es">ES</button><button data-f="ja">JP</button></div><span id="colSum"></span></div>
   <div id="grid"></div>
   <div class="row foot"><button id="bExp">Exportar JSON</button><button id="bImp">Importar JSON</button><input id="fImp" type="file" accept=".json,application/json" hidden></div>
 </section>
 
 <section id="set" class="sheet" hidden aria-label="Ajustes">
-  <div class="bar"><h2>Ajustes</h2><button class="ico close" aria-label="Cerrar">✕</button></div>
+  <div class="bar"><h2>Ajustes</h2><button class="ico close" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <label class="opt">Comprar si piden como máximo el <span><input id="sPct" type="number" inputmode="numeric" min="1" max="100" step="1"> %</span></label>
   <p class="hint">De la tendencia de Cardmarket. Si la carta sale con desgaste claro o fuerte, nunca dice COMPRAR: por encima de DESDE es NO COMPRAR y por debajo, MÍRALA BIEN.</p>
   <div id="sPsa"><h3>Precio de venta en PSA 10</h3>
@@ -82,8 +86,9 @@
   <label class="opt">Clave <input id="sKey" class="key" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="pk_live_…"></label>
   <p class="hint" id="sKeyOk" role="status"></p>
   <p class="hint">Se guarda solo en este móvil. Da 1.000 consultas al mes. <a id="sEbay" hidden target="_blank" rel="noopener">Ver las vendidas de esta carta en eBay</a></p></div>
-  <p class="hint">Centrado: compara el dibujo con la imagen de catálogo y mide cuánto margen queda a cada lado. Funciona con la carta entera, de cerca y plana, en colecciones desde 2011. PSA pide para un 10 como mucho 55/45 delante y 75/25 detrás. En la ficha, H es izquierda/derecha y V es arriba/abajo. Un buen centrado no garantiza la nota: también cuentan esquinas, bordes y superficie.</p>
-  <p class="hint">Desgaste: marca el blanqueo del borde y los dobleces que lo cruzan. El dorso (cartas EN y ES) es lo más fiable. Por delante solo se puede medir en bordes dorados, amarillos u oscuros, sin funda. Acércate a los bordes para verlo mejor, y sobre algo oscuro: una mesa clara lo tapa. Puede no ver marcas de menos de 1 mm y no mira arañazos ni dobleces interiores. No es un grado.</p>
+  <p class="hint">Centrado: compara el dibujo con la imagen de catálogo y mide cuánto margen queda a cada lado. Funciona con la carta entera, de cerca y plana, en colecciones desde 2011. PSA pide para un 10 como mucho 55/45 delante y 75/25 detrás. En la ficha sale el lado peor; toca para ver los dos. Un buen centrado no garantiza la nota: también cuentan esquinas, bordes y superficie.</p>
+  <p class="hint">Desgaste: marca el blanqueo del filo y las esquinas y los dobleces que cruzan el borde, por delante y por detrás. El dorso es lo más fiable. Por delante, los bordes plateados y brillantes esconden parte del daño. Mejor sin funda, sobre algo oscuro y pasando la cámara despacio por los bordes. No ve arañazos ni dobleces interiores. No es un grado.</p>
+  <p class="hint">Falsas: compara los PS y los colores con la imagen oficial de esa misma carta. Caza las burdas: PS disparatados y cartas metálicas o doradas. Una falsa buena no la detecta, así que «Sin avisos» no significa auténtica. Las metálicas oficiales solo salen en cajas especiales, nunca en sobres.</p>
   <label class="opt" id="camRow" hidden>Cámara <select id="sCam"></select></label>
   <p class="hint" id="sInfo"></p>
   <p class="hint">Precios: guía diaria de Cardmarket a través de TCGdex. PSA 10: mediana de ventas cerradas, en euros al cambio del BCE, <a href="https://www.pokeinvest.io" target="_blank" rel="noopener">Prices by PokeInvest</a>. App de fans sin relación con Nintendo, The Pokémon Company, Cardmarket, PSA ni PokeInvest.</p>

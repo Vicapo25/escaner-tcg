@@ -9,13 +9,14 @@ PWA estática para escanear cartas de Pokémon TCG (EN / ES / JP) y ver si compe
 - Índice de ilustraciones: `tools/fetch-art.mjs` → `tools/fetch-art-extra.mjs` (añade las que TCGdex no tiene y las descarga) → `tools/fetch-art-tcgplayer.mjs` (promos, energías y kits ingleses) → `tools/build-art.mjs`.
 - Idioma y edición: `docs/js/print.js` compara la carta con las imágenes de catálogo solo donde esas imágenes son distintas (textos, número, símbolo). El lector de texto queda para cuando falta alguna imagen o no hay red.
 - Centrado: `docs/js/center.js` encaja la carta sobre su imagen de catálogo y mide dónde cae cada filo. `CUT` guarda las colecciones cuya imagen inglesa viene recortada.
-- Desgaste del dorso: `docs/js/wear.js`; prueba de punta a punta en `tests/wear.mjs`.
+- Desgaste por delante y por detrás (dorso occidental y japonés): `docs/js/wear.js`; prueba de punta a punta en `tests/wear.mjs`.
+- Señales de carta falsa: `docs/js/fake.js` compara los PS y los colores con la imagen oficial. Es un aviso, no un certificado: que no salga nada no prueba que la carta sea auténtica. El relieve, el brillo y el canto se miran a mano. Prueba en `tests/fake.mjs`.
 - `node tests/real.mjs <salida> <fotos…>` — qué reconoce el visor en fotos reales.
 - Colecciones nuevas: `tools/refresh-cards.mjs` corre a diario en GitHub (`precios.yml`) y guarda en `docs/data/nuevas.json` los sets y las huellas que faltan en los ficheros grandes. Depende de que TCGdex haya dado de alta el set; si no tiene foto, prueba en otros idiomas y en el catálogo de TCGplayer. Las japonesas con el mismo dibujo que una inglesa se enlazan en vez de duplicarse.
 - `tools/build-index.mjs` regenera el índice de cartas. No es obligatorio: la app añade sola los sets nuevos.
 - `tools/build-prices.mjs` revisa los precios de TCGdex contra el catálogo público de Cardmarket y guarda en `docs/data/prices.json` los que faltan o están cruzados con otra carta. Qué carta es cada una se decide ahí; el precio lo renueva cada día `tools/refresh-prices.mjs` desde `.github/workflows/precios.yml`.
 - `tools/build-art-map.mjs` enlaza cartas japonesas sin imagen con la misma ilustración en inglés.
-- `tests/` — `e2e.mjs` (cámara simulada), `features.mjs` (funciones), `bench-live.mjs` (varias cartas en vivo), `bench-unseen.mjs` (que no invente cartas), `editions.mjs` (idioma y edición cuando el dibujo se repite), `center.mjs` (centrado con fotos reales), `clip.mjs` (un trozo de grabación de pantalla hace de cámara).
+- `tests/` — `e2e.mjs` (cámara simulada), `features.mjs` (funciones), `bench-live.mjs` (varias cartas en vivo), `bench-unseen.mjs` (que no invente cartas), `editions.mjs` (idioma y edición cuando el dibujo se repite), `center.mjs` (centrado con fotos reales), `fake.mjs` (falsas simuladas), `clip.mjs` (un trozo de grabación de pantalla hace de cámara).
 
 Al cambiar algo en `docs/`, sube `V` en `docs/sw.js` para que los móviles reciban la versión nueva.
 

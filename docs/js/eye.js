@@ -30,7 +30,7 @@ function identify(F, q, wide, hole, tries = failed(q)?.n || 0) {
 const same = (a, b) => { const s = big(a); return dist(center(a), center(b)) < s * .4 && big(b) / s > .6 && big(b) / s < 1.6; };
 
 /* Fotos de catálogo: confirman las cartas dudosas (reflejos, funda, sombra) y permiten seguirlas de cerca. Se piden solo cuando hacen falta. */
-let imgs = {}, asked = [], fresh = 0; const refs = new Map();
+let hint = -1, hintUrl = '', imgs = {}, asked = [], fresh = 0; const refs = new Map();
 async function load(id, urls) {
   for (const u of urls) try { const f = await fetch(u); if (!f.ok) continue; const b = await createImageBitmap(await f.blob()), c = new OffscreenCanvas(TW, TH), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, TW, TH); return refs.set(id, template(x.getImageData(0, 0, TW, TH).data)); } catch { /* sin red o sin foto */ }
   refs.set(id, null); setTimeout(() => refs.delete(id), 30000);
@@ -38,7 +38,7 @@ async function load(id, urls) {
 /** Referencia de una carta: null si no hay, undefined si está de camino. */
 function ref(i, cap = 240) {
   const [l, s, n] = idOf(i), id = l + '/' + s + '/' + n; if (refs.has(id)) return refs.get(id); if (typeof OffscreenCanvas === 'undefined') return null;
-  const urls = l === 'dorso' ? imgs.dorso ? [imgs.dorso] : [] : [imgs[l + '/' + s], l === 'en' && imgs['es/' + s]].filter(Boolean).map(b => `${b}/${n}/low.webp`), now = performance.now(); if (!urls.length) return null;
+  const urls = l === 'dorso' ? [imgs['dorso' + s]].filter(Boolean) : [imgs[l + '/' + s], l === 'en' && imgs['es/' + s]].filter(Boolean).map(b => `${b}/${n}/low.webp`), now = performance.now(); if (!urls.length) return null;
   asked = asked.filter(t => now - t < 60000); if (l !== 'dorso') { if (asked.length >= cap) return null; if (fresh >= 8) return undefined; fresh++; asked.push(now); } refs.set(id, undefined); load(id, urls); return undefined;   // tope por minuto (cap): que apuntar a cualquier cosa no gaste datos
 }
 const gray = F => F.L ??= grays(F);
@@ -64,18 +64,22 @@ function hold(F, t, near) {
   if (!a || a.score < .55) for (const q of [t.quad, ...near()]) { const b = align(gray(F), dist(q[0], t.quad[0]) > dist(q[2], t.quad[0]) ? flip(q) : q, t.T, { to }); if (b && (!a || b.score > a.score)) a = b; if (a?.score > .6) break; }
   return a && a.score > (t.score > .7 ? .5 : .42) && (a.seen < .9 || a.art > .3) && a.seen > .1 && big(a.quad) > F.w * .12 ? a : false;
 }
-/* Al acercarse se suele ir a un borde o a una esquina: [tamaño, punto de la carta que queda en el centro de la pantalla] */
-const SPOTS = [[1, .5, .5], [.7, .5, .5], [1.4, .5, .5]]; for (const k of [1.45, 2, 2.7]) for (const [u, v] of [[.5, .5], [.82, .5], [.18, .5], [.5, .15], [.5, .85], [.18, .18], [.82, .18], [.18, .82], [.82, .82]]) SPOTS.push([k, u, v]);
-/** Busca una carta conocida de la que solo se ve un trozo: tanteo rápido en muchos sitios y ajuste fino en los tres mejores. */
-function seek(F, T, w, last) {
-  const L = gray(F), h = w * 88 / 63, l = last ? [align(L, last, T, { to: 0 })] : []; for (const [k, u, v] of SPOTS) { const x = F.w / 2 - u * w * k, y = F.h * .46 - v * h * k; l.push(align(L, [[x, y], [x + w * k, y], [x + w * k, y + h * k], [x, y + h * k]], T, { to: 0, turns: 6 })); }
-  for (const c of l.filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 3)) { const a = align(L, c.quad, T, { from: 1 }); if (a && a.score > .62 && a.seen > .12 && (a.seen < .9 || a.art > .42) && big(a.quad) > F.w * .3) return a; } return null;
+/* Por dónde empezar a buscar una carta de la que solo se ve un trozo: [tamaño, punto de la carta que queda en el centro de la pantalla] */
+const SPOTS = []; for (const k of [.9, 1.15, 1.45, 1.8, 2.3]) for (const u of [.12, .3, .5, .7, .88]) for (const v of [.08, .2, .32, .44, .56, .68, .8, .92]) SPOTS.push([k, u, v]); for (const u of [.3, .5, .7]) for (const v of [.3, .5, .7]) SPOTS.push([.65, u, v]);
+/** Busca una carta conocida: tanteo rápido en muchos sitios y ajuste fino en los cuatro mejores que no sean el mismo. */
+function seek(F, T, last, min = .62) {
+  const L = gray(F), top = []; if (last) { const a = align(L, last, T); if (a && a.score > min && a.seen > .12) return a; }
+  const l = SPOTS.map(([k, u, v]) => { const w = F.w * k, h = w * 88 / 63, x = F.w / 2 - u * w, y = F.h / 2 - v * h; return align(L, [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], T, { to: 0, turns: 5 }); });
+  for (const c of l.filter(Boolean).sort((a, b) => b.score - a.score)) { if (top.length > 3) break; if (!top.some(q => dist(q[0], c.quad[0]) < 15)) top.push(c.quad); }
+  let best = null; for (const q of top) { const a = align(L, q, T, { from: 1 }); if (a && a.score > min && a.seen > .12 && (a.seen < .9 || a.art > .42) && big(a.quad) > F.w * .3 && a.score > (best?.score || 0)) { best = a; if (a.score > .72) break; } } return best;
 }
 /** Una carta que se acaba de perder (acercar, alejar, un tirón) conserva todo lo que se sabía de ella. Sin nada a la vista, se prueba también si es un dorso de cerca. */
 function recall(F) {
   const now = performance.now(); lost = lost.filter(x => x.until > now); if (tracks.some(t => big(t.quad) > F.w * .45)) return;
-  if (lost.length) { const x = lost[turn % lost.length], a = seek(F, x.t.T, Math.min(big(x.t.quad), F.w * .95), x.t.quad); if (a) { Object.assign(x.t, { quad: a.quad, score: a.score, miss: 0 }); tracks.push(x.t); lost = lost.filter(y => y !== x); } return; }
-  if (tracks.length || turn % 3) return; const i = backId(), T = ref(i), a = T && seek(F, T, F.w * .8); if (a) tracks.push({ id: next++, n: 1, art: i, sim: .7, score: a.score, gap: 1, quad: a.quad, proved: true, T, miss: 0, ids: [[...idOf(i), .7, 1]] });
+  if (lost.length) { const x = lost[turn % lost.length], a = seek(F, x.t.T, x.t.quad); if (a) { Object.assign(x.t, { quad: a.quad, score: a.score, miss: 0 }); tracks.push(x.t); lost = lost.filter(y => y !== x); } return; }
+  if (tracks.length) return;
+  // la carta de la ficha se sigue buscando aunque solo se enseñe una esquina, y también los dorsos
+  const i = turn % 2 && hint >= 0 ? hint : backId(turn % 4 > 1), T = i === hint && hintUrl ? refs.get('ficha') : ref(i), a = T && seek(F, T, null, i === hint ? .54 : .6); if (a) tracks.push({ id: next++, n: 1, art: i, sim: .7, score: a.score, gap: 1, quad: a.quad, proved: true, T, miss: 0, ids: [[...idOf(i), .7, 1]] });
 }
 
 /** Lo que no se reconoce se reintenta cada vez más espaciado: así el tiempo va para las cartas que faltan. */
@@ -101,6 +105,7 @@ function setCard(t, r) {
   for (const x of r.also) if (!tw.some(y => y.i === x.i)) tw.push({ i: x.i, same: x.sim });
   t.art = r.i; t.sim = r.sim; t.gap = r.gap; t.quad = r.quad; t.ids = tw.map(x => [...idOf(x.i), sims.get(x.i) ?? 0, x.same]).sort((a, b) => b[3] - a[3] || b[4] - a[4]); t.miss = 0; if (r.proved) { t.proved = true; t.score = r.score; } if (lost.some(x => x.t.art !== r.i)) { if (idOf(r.i)[0] !== 'dorso') lost = []; } const old = lost.find(x => x.t.art === r.i); if (old) { t.id = old.t.id; t.n = Math.max(t.n, 2); lost = lost.filter(x => x !== old); } return t;
 }
+const find = ([l, s, n]) => { for (let i = 0, N = backId(true) + 1; i < N; i++) { const x = idOf(i); if (x[0] === l && x[1] === s && x[2] === n) return i; } return -1; };
 let mid = 0, waited = 0;
 function frame(F, max, move) {
   const t0 = performance.now(); turn++; fresh = 0; wideOf = F.w * .45; const sx = move[0] * F.w, sy = move[1] * F.h;   // lo que se ha movido la imagen desde el fotograma anterior
@@ -137,12 +142,19 @@ function frame(F, max, move) {
   tracks = tracks.filter((t, i) => !tracks.some((o, j) => j < i && dist(center(o.quad), center(t.quad)) < big(t.quad) * .4));
   return report(F, unknown, t0, t1);
 }
+/** Nitidez de la carta: cuánto cambia de un píxel al siguiente frente a lo que cambia en cuatro. Hacia .25 está desenfocada; desde .4, nítida. */
+function crisp(F, q) {
+  const { g, w, h } = gray(F)[0], X = q.map(p => p[0]), Y = q.map(p => p[1]), x0 = Math.max(0, Math.min(...X) + 10 | 0), x1 = Math.min(w - 5, Math.max(...X) - 10 | 0), y0 = Math.max(0, Math.min(...Y) + 10 | 0), y1 = Math.min(h, Math.max(...Y) - 10 | 0); if (x1 - x0 < 60 || y1 - y0 < 60) return 0;
+  const A = new Uint32Array(256), B = new Uint32Array(256); let n = 0; for (let y = y0; y < y1; y += 2) for (let x = x0, o = y * w + x0; x < x1; x++, o++) { A[Math.abs(g[o + 1] - g[o])]++; B[Math.abs(g[o + 4] - g[o])]++; n++; }
+  const top = H => { let k = 255, s = 0; while (k && (s += H[k]) < n * .03) k--; return k; }, b = top(B); return b < 12 ? 0 : top(A) / b;
+}
 function report(F, unknown, t0, t1) {
-  return { cards: tracks.map(t => ({ id: t.id, n: t.n, sim: t.sim, miss: t.miss, part: inside(F, t.quad) ? 1 : vis(F, t.quad), quad: t.quad.map(p => [p[0] / F.w, p[1] / F.h]), ids: t.ids })), unknown: unknown.map(q => q.map(p => [p[0] / F.w, p[1] / F.h])), ms: [t1 - t0, performance.now() - t1] };
+  return { cards: tracks.map(t => ({ id: t.id, n: t.n, sim: t.sim, miss: t.miss, crisp: big(t.quad) > F.w * .4 ? crisp(F, t.quad) : 0, part: inside(F, t.quad) ? 1 : vis(F, t.quad), quad: t.quad.map(p => [p[0] / F.w, p[1] / F.h]), ids: t.ids })), unknown: unknown.map(q => q.map(p => [p[0] / F.w, p[1] / F.h])), ms: [t1 - t0, performance.now() - t1] };
 }
 onmessage = async ({ data: m }) => {
   if (m.bank) { try { postMessage({ ready: await loadBank(m.bank, p => postMessage({ progress: p })) }); } catch { postMessage({ failed: true }); } return; }
   if (m.imgs) { imgs = m.imgs; return; }
+  if ('hint' in m) { hint = m.hint ? find(m.hint) : -1; if (hintUrl !== (m.url || '')) { hintUrl = m.url || ''; refs.delete('ficha'); if (hintUrl) load('ficha', [hintUrl]); } return; }
   if (m.reset) { tracks = []; tried = []; lost = []; hopes = []; return; }
   try { postMessage({ seq: m.seq, ...frame({ d: new Uint8ClampedArray(m.buf), w: m.w, h: m.h }, m.max || 3, m.move || [0, 0]) }); } catch (e) { postMessage({ seq: m.seq, cards: [], unknown: [], error: String(e) }); }
 };

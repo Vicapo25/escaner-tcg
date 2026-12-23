@@ -1,9 +1,9 @@
 // Qué impresión es (idioma o edición) cuando varias comparten dibujo: se compara la carta con las imágenes de catálogo solo donde esas imágenes son distintas (textos, número, símbolo). Sin leer nada. Sin DOM.
 import { align, grays, template } from './align.js'; import { warp } from './see.js';
-export const PW = 480, PH = 670; const BW = 32, BH = 14, SX = 4, SY = 3, R = 7;
-const gray = (d, n) => { const g = new Float32Array(n); for (let i = 0, o = 0; i < n; i++, o += 4) g[i] = d[o] * .3 + d[o + 1] * .59 + d[o + 2] * .11; return g; };
+export const PW = 480, PH = 670, BW = 32, BH = 14; const SX = 4, SY = 3, R = 7;
+export const gray = (d, n) => { const g = new Float32Array(n); for (let i = 0, o = 0; i < n; i++, o += 4) g[i] = d[o] * .3 + d[o + 1] * .59 + d[o + 2] * .11; return g; };
 /** Quita luz y color de fondo: queda el trazo, con contraste parecido en toda la carta. */
-function strokes(g, w = PW, h = PH) {
+export function strokes(g, w = PW, h = PH) {
   const W = w + 1, A = new Float64Array(W * (h + 1)), B = new Float64Array(W * (h + 1)), o = new Float32Array(w * h);
   for (let y = 0; y < h; y++) { let a = 0, b = 0; for (let x = 0; x < w; x++) { const v = g[y * w + x]; a += v; b += v * v; const q = (y + 1) * W + x + 1; A[q] = A[q - W] + a; B[q] = B[q - W] + b; } }
   for (let y = 0; y < h; y++) { const y0 = Math.max(0, y - R) * W, y1 = Math.min(h, y + R + 1) * W; for (let x = 0; x < w; x++) { const x0 = Math.max(0, x - R), x1 = Math.min(w, x + R + 1), n = (y1 - y0) / W * (x1 - x0), m = (A[y1 + x1] - A[y0 + x1] - A[y1 + x0] + A[y0 + x0]) / n, s = (B[y1 + x1] - B[y0 + x1] - B[y1 + x0] + B[y0 + x0]) / n - m * m; o[y * w + x] = (g[y * w + x] - m) / (Math.sqrt(Math.max(0, s)) + 6); } }
@@ -11,9 +11,9 @@ function strokes(g, w = PW, h = PH) {
 }
 const FULL = (w, h) => [[0, 0], [w, 0], [w, h], [0, h]];
 /** Imagen de catálogo preparada. d: RGBA de PW×PH. */
-export const print = d => ({ s: strokes(gray(d, PW * PH)), T: template(warp(d, PW, PH, FULL(PW, PH), 96, 134)) });
+export const print = d => ({ d, s: strokes(gray(d, PW * PH)), T: template(warp(d, PW, PH, FULL(PW, PH), 96, 134)) });
 /** Parecido de un bloque, con la carta movida (dx, dy). */
-function ncc(a, b, x, y, dx, dy) { let ab = 0, aa = 0, bb = 0, sa = 0, sb = 0; for (let j = 0; j < BH; j++) { let p = (y + j) * PW + x, q = (y + j + dy) * PW + x + dx; for (let i = 0; i < BW; i++, p++, q++) { const u = a[p], v = b[q]; ab += u * v; aa += u * u; bb += v * v; sa += u; sb += v; } } const n = BW * BH; return (ab - sa * sb / n) / Math.sqrt((aa - sa * sa / n + 8) * (bb - sb * sb / n + 8)); }
+export function ncc(a, b, x, y, dx, dy) { let ab = 0, aa = 0, bb = 0, sa = 0, sb = 0; for (let j = 0; j < BH; j++) { let p = (y + j) * PW + x, q = (y + j + dy) * PW + x + dx; for (let i = 0; i < BW; i++, p++, q++) { const u = a[p], v = b[q]; ab += u * v; aa += u * u; bb += v * v; sa += u; sb += v; } } const n = BW * BH; return (ab - sa * sb / n) / Math.sqrt((aa - sa * sa / n + 8) * (bb - sb * sb / n + 8)); }
 /** Bloques en los que dos impresiones se distinguen. */
 function differ(P, Q) { const l = []; for (let y = 10; y + BH < PH - 8; y += BH) for (let x = 14; x + BW < PW - 14; x += BW) { let m = -1; for (let dy = -1; dy <= 1; dy++) for (let dx = -2; dx <= 2; dx++) m = Math.max(m, ncc(P.s, Q.s, x, y, dx, dy)); if (m < .5) l.push([x, y]); } return l; }
 /** Bloques con dibujo de sobra en la ventana de la ilustración: los tienen igual todas las impresiones y dicen si la imagen de la cámara es nítida. */
