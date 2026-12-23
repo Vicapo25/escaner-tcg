@@ -1,6 +1,6 @@
 // Caché: la app abre sin red. Los precios van siempre a la red (la copia de respaldo está en IndexedDB).
-const V = 'v14', APP = 'app-' + V, BIG = 'ocr-7', IMG = 'img-1';
-const SHELL = ['./', 'app.css', 'manifest.webmanifest', 'js/main.js', 'js/vision.js', 'js/data.js', 'js/match.js', 'js/reader.js', 'js/db.js', 'js/extras.js', 'js/art.js', 'js/align.js', 'js/see.js', 'js/eye.js', 'js/wear.js', 'js/wear-worker.js', 'data/art.json', 'data/index-en.json', 'data/prices.json', 'data/index-es.json', 'data/index-ja.json', 'data/art-ja.json', 'data/dorso.webp', 'icons/icon-192.png', 'icons/icon-180.png'];
+const V = 'v15', APP = 'app-' + V, BIG = 'ocr-7', IMG = 'img-1';
+const SHELL = ['./', 'app.css', 'manifest.webmanifest', 'js/main.js', 'js/vision.js', 'js/data.js', 'js/match.js', 'js/reader.js', 'js/db.js', 'js/extras.js', 'js/art.js', 'js/align.js', 'js/see.js', 'js/eye.js', 'js/wear.js', 'js/wear-worker.js', 'data/art.json', 'data/index-en.json', 'data/prices.json', 'data/nuevas.json', 'data/index-es.json', 'data/index-ja.json', 'data/art-ja.json', 'data/dorso.webp', 'icons/icon-192.png', 'icons/icon-180.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'no-cache' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => ![APP, BIG, IMG].includes(n)).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 const first = async (name, req, max) => {
@@ -12,7 +12,7 @@ self.addEventListener('fetch', e => {
   if (u.hostname === 'assets.tcgdex.net') { if (e.request.mode === 'cors') e.respondWith(first(IMG, e.request, 400)); return; }
   if (u.origin !== location.origin) return;
   if (u.pathname.includes('/vendor/') || /\/art-\d+\.bin$/.test(u.pathname)) return e.respondWith(first(BIG, e.request));
-  // los precios corregidos cambian a diario sin cambiar de versión: primero la red, y la copia si no hay o tarda
-  if (u.pathname.endsWith('/data/prices.json')) return e.respondWith(caches.open(APP).then(async c => { try { const r = await fetch(e.request, { cache: 'no-cache', signal: AbortSignal.timeout(4000) }); if (!r.ok) throw 0; await c.put(e.request, r.clone()); return r; } catch { return (await c.match(e.request)) || Response.error(); } }));
+  // los precios corregidos y las cartas nuevas cambian a diario sin cambiar de versión: primero la red, y la copia si no hay o tarda
+  if (/\/data\/(prices|nuevas)\.json$/.test(u.pathname)) return e.respondWith(caches.open(APP).then(async c => { try { const r = await fetch(e.request, { cache: 'no-cache', signal: AbortSignal.timeout(4000) }); if (!r.ok) throw 0; await c.put(e.request, r.clone()); return r; } catch { return (await c.match(e.request)) || Response.error(); } }));
   e.respondWith(caches.open(APP).then(async c => (await c.match(e.request, { ignoreSearch: true })) || (e.request.mode === 'navigate' && await c.match('./')) || fetch(e.request)));
 });

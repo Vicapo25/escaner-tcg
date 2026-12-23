@@ -108,7 +108,9 @@ export async function loadBank(base, onProgress = () => {}) {
   const get = async (u, kind) => { for (let t = 0; ; t++) { const c = new AbortController(), x = setTimeout(() => c.abort(), 9000 + t * 9000); try { const r = await fetch(u, { signal: c.signal }); if (!r.ok) throw Error('HTTP ' + r.status); return await r[kind](); } catch (e) { if (t >= 4) throw e; } finally { clearTimeout(x); } } };
   const m = await get(base + '.json', 'json'), ids = [], parts = Array(m.parts); for (const [l, s, ns] of m.sets) for (const n of ns) ids.push([l, s, n]); let next = 0, done = 0;
   await Promise.all([0, 1, 2].map(async () => { while (next < m.parts) { const k = next++; parts[k] = new Uint8Array(await get(`${base}-${k}.bin`, 'arrayBuffer')); onProgress(++done / m.parts); } }));
-  const n = ids.length, all = new Uint8Array((n + 1) * BYTES); let o = 0; for (const p of parts) { if (o + p.length > n * BYTES) break; all.set(p, o); o += p.length; } if (o !== n * BYTES) throw Error('índice incompleto');
+  const base0 = ids.length; let extra = new Uint8Array(0);           // cartas nuevas: van aparte y, si fallan, el visor sigue con las de siempre
+  try { const x = await (await fetch(base.replace(/[^/]*$/, 'nuevas.json'), { signal: AbortSignal.timeout(8000) })).json(), b = Uint8Array.from(atob(x.bin), c => c.charCodeAt(0)), l = x.ids.flatMap(([a, s, ns]) => ns.map(n => [a, s, n])); if (l.length * BYTES === b.length) { ids.push(...l); extra = b; } } catch { /* sin novedades */ }
+  const n = ids.length, all = new Uint8Array((n + 1) * BYTES); let o = 0; for (const p of parts) { if (o + p.length > base0 * BYTES) break; all.set(p, o); o += p.length; } if (o !== base0 * BYTES) throw Error('índice incompleto'); all.set(extra, o); o += extra.length;
   ids.push(['dorso', '', '']); all.set(Uint8Array.from(atob(BACK), c => c.charCodeAt(0)), o); setBank(ids, all); return n;
 }
 export const idOf = i => bank.ids[i], backId = () => bank.n - 1;

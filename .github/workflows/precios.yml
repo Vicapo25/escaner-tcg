@@ -1,11 +1,11 @@
-name: Precios del día
+name: Precios y cartas nuevas
 on:
   schedule:
     - cron: '23 5 * * *'   # Cardmarket publica la guía hacia las 2 de la madrugada (UTC)
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/precios.yml', 'tools/refresh-prices.mjs']
+    paths: ['.github/workflows/precios.yml', 'tools/refresh-prices.mjs', 'tools/refresh-cards.mjs', 'tools/package-lock.json']
 permissions:
   contents: write
   pages: write
@@ -17,15 +17,24 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: node tools/refresh-prices.mjs
+      # colecciones nuevas; si algo falla aquí, los precios se publican igual y la ejecución queda marcada en rojo
+      - name: Cartas nuevas
+        id: cartas
+        continue-on-error: true
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix tools
+          node tools/refresh-cards.mjs | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Guardar y publicar
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git diff --quiet -- docs/data/prices.json && exit 0
+          git diff --quiet -- docs/data/prices.json docs/data/nuevas.json && exit 0
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Precios del día' -- docs/data/prices.json
+          git commit -m 'Precios y cartas del día' -- docs/data/prices.json docs/data/nuevas.json
           git pull --rebase origin main
           git push origin HEAD:main
           # un cambio subido desde aquí no siempre vuelve a publicar la web: se pide a mano
           gh api -X POST "repos/${{ github.repository }}/pages/builds"
+      - if: steps.cartas.outcome == 'failure'
+        run: echo 'Falló la búsqueda de cartas nuevas (los precios sí están al día)' && exit 1

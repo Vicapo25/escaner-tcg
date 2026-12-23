@@ -9,13 +9,18 @@ const index = {}; let art = {}, fixed = { p: {}, no: new Set() };               
 const arrange = d => { const by = new Map(); for (const s of d.sets) { s.m ??= new Map(s.c.map(c => [normNum(c[0]), c])); (by.get(s.o) || by.set(s.o, []).get(s.o)).push(s); } return { ...d, by }; };
 export const normNum = n => String(n).toUpperCase().replace(/^0+(?=\d)/, '');
 
+/** Colecciones y cartas aparecidas después de generar los índices grandes: las pone la tarea diaria (tools/refresh-cards.mjs). */
+let news; const added = () => news ??= fetch('data/nuevas.json').then(r => r.json()).catch(() => ({}));
+
 export async function loadIndex(lang) {
   if (index[lang]) return index[lang];
   const d = await (await fetch(`data/index-${lang}.json`)).json(), extra = (await kvGet('extra-' + lang)) || [];
   if (lang === 'ja') art = await fetch('data/art-ja.json').then(r => r.json()).catch(() => ({}));
   if (lang === 'en') await fetch('data/prices.json').then(r => r.json()).then(f => { fixed = { ...f, no: new Set(f.no) }; }).catch(() => {});
-  const ids = new Set(extra.map(s => s.id));
-  d.sets = [...extra, ...d.sets.filter(s => !ids.has(s.id))];
+  const m = await added(); if (lang === 'ja') for (const s in m.twin) art[s] = { ...art[s], ...m.twin[s] };
+  const by = new Map(d.sets.map(s => [s.id, s])); for (const s of m.sets?.[lang] || []) by.set(s.id, s);
+  for (const s of extra) if (!(by.get(s.id)?.c.length >= s.c.length)) by.set(s.id, s);                      // lo que bajó este móvil solo vale si trae más cartas
+  d.sets = [...by.values()].sort((a, b) => b.d.localeCompare(a.d)); d.skip = [...(d.skip || []), ...(m.skip?.[lang] || [])];
   return index[lang] = arrange(d);
 }
 export const getIndex = lang => index[lang];

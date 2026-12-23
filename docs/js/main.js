@@ -124,7 +124,8 @@ function pick(now) {
 /** Lleva una carta a la ficha. Si hay varias ediciones posibles, lee el texto para decidir. */
 function focus(t) {
   st.track = t.id; st.shot = snap(t); navigator.vibrate?.(30); live.psa = 2; votes.clear(); show(t.card || t.opts[0]); const m = live.memo.get(t.opts[0].key);
-  if (m && t.card === m.card) { $('langs').dataset.auto = 'ok'; noteUI(); } else if (t.card) autoLang(t.card, t.text);   // recién vista: no hace falta volver a leerla else { st.res = { id: t.id, opts: t.opts.map(o => ({ ...o })), n: 0, text: { en: 0, es: 0 }, t: performance.now() }; $('langs').dataset.auto = 'leyendo'; paint(); }
+  // recién vista: no hace falta volver a leerla
+  if (m && t.card === m.card) { $('langs').dataset.auto = 'ok'; noteUI(); } else if (t.card) autoLang(t.card, t.text); else { st.res = { id: t.id, opts: t.opts.map(o => ({ ...o })), n: 0, text: { en: 0, es: 0 }, t: performance.now() }; $('langs').dataset.auto = 'leyendo'; paint(); }
 }
 const px = (q, c) => q.map(p => [p[0] * c.width, p[1] * c.height]);
 function straight(c, ctx, quad, w) {
