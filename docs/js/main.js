@@ -1,6 +1,7 @@
 import { canvas, CARD_RATIO } from './vision.js';
 import { warp, homography, at } from './see.js';
 import { Wear, cellAt, creaseLine, NAMES } from './wear.js';
+import { plan, Center } from './center.js';
 import { loadIndex, refreshSets, fetchPrice, fetchPsa, testPsa, usdRate, getIndex, cardRef, numLabel, LANGS, LANG_LABEL, normNum, jaTwins, byId, langWords } from './data.js';
 import { initOCR, ocrFiles, ocrReady, ocr, readFrame, decide, textLang, TEXT_ZONES, Votes } from './reader.js';
 import { search, codeScore, wordHits } from './match.js';
@@ -72,7 +73,7 @@ function follow() {
 }
 const backs = () => [...live.tracks.values()].filter(t => t.back && t.n > 1 && !t.miss).sort((a, b) => wide(b) - wide(a));
 /** Qué carta se está mirando de cerca para el desgaste: el dorso si lo hay; si no, el frontal de la ficha. */
-const subject = () => { const b = backs()[0]; if (b) return b.wear.n < 40 && b; const t = live.tracks.get(st.track); return t && !t.back && t.n > 2 && !t.miss && !t.flat && t.wear.n < 14 && t; };
+const subject = () => { const b = backs()[0]; if (b) return b.wear.n < 40 && b; const t = live.tracks.get(st.track); return t && !t.back && t.n > 2 && !t.miss && (!t.flat && t.wear.n < 14 || t.cen && !t.cen.done) && t; };
 const needText = () => ocrReady() && (st.res || st.lg || !live.tracks.size && live.unknown.length || live.psa > 0);
 function send() {
   if (live.busy || !live.ready || document.hidden || sheetOpen() || !video.videoWidth || video.readyState < 2) return;
@@ -194,8 +195,10 @@ const far = () => { for (const t of backs()) { t.far = wide(t) * full.width / in
 function look(now, t) {
   if (sheetOpen() || t.miss || live.tracks.get(t.id) !== t || now - (t.looked || 0) < 60) return; const w = wide(t) * full.width / innerWidth, url = refUrl(t); if (w < 460 || !url) return;
   const q = px(t.quad, full), X = q.map(p => p[0]), Y = q.map(p => p[1]), m = w * .05, x0 = Math.max(0, Math.floor(Math.min(...X) - m)), y0 = Math.max(0, Math.floor(Math.min(...Y) - m)), W = Math.min(full.width, Math.ceil(Math.max(...X) + m)) - x0, H = Math.min(full.height, Math.ceil(Math.max(...Y) + m)) - y0; if (W < 100 || H < 100) return;
-  if (!wearer) { wearer = new Worker('js/wear-worker.js', { type: 'module' }); wearer.onerror = () => { live.wearing = false; }; wearer.onmessage = ({ data: { id, r } }) => { live.wearing = false; const t = live.tracks.get(id) || live.gone.get(id); if (t) looked(t, r); }; }
-  const d = fx.getImageData(x0, y0, W, H); t.looked = now; t.look = [t.quad, x0, y0, full.width, full.height]; live.wearing = true; wearer.postMessage({ id: t.id, w: W, h: H, front: !t.back, part: t.part < .98, ref: url, quad: q.map(p => [p[0] - x0, p[1] - y0]), buf: d.data.buffer }, [d.data.buffer]);
+  if (!wearer) { wearer = new Worker('js/wear-worker.js', { type: 'module' }); wearer.onerror = () => { live.wearing = false; }; wearer.onmessage = ({ data: { id, r, c, url } }) => { live.wearing = false; const t = live.tracks.get(id) || live.gone.get(id); if (!t) return; if (c !== undefined && t.cen?.url === url) t.cen.add(c); looked(t, r); centered(t); }; }
+  const P = t.part >= .98 && w >= 500 && !(t.cen?.url === url && t.cen.done) && !(!t.back && (t.card || t.opts[0]).lang === 'ja' && !(t.card || t.opts[0]).img) ? plan(url) : null;
+  if (P && t.cen?.url !== url) { t.cen = new Center(P.f); t.cen.url = url; }
+  const d = fx.getImageData(x0, y0, W, H); t.looked = now; t.look = [t.quad, x0, y0, full.width, full.height]; live.wearing = true; wearer.postMessage({ id: t.id, w: W, h: H, front: !t.back, part: t.part < .98, ref: url, plan: P, quad: q.map(p => [p[0] - x0, p[1] - y0]), buf: d.data.buffer }, [d.data.buffer]);
 }
 /** Llega una mirada: se suma a las anteriores y se cuenta en la ficha. */
 function looked(t, r) {
@@ -204,6 +207,18 @@ function looked(t, r) {
   if (!r) return; label(t); if (t.res.ready && st.card && performance.now() - (st.front || -1e9) < 30000 || t.mine && t.mine === st.card?.key) { t.mine = st.card.key; st.wear = { ...st.wear, back: t.res }; paint(); }
 }
 const wearLevel = () => Math.max(st.wear?.back?.level || 0, seenFront() ? st.wear.front.level : 0), seenFront = () => { const f = st.wear?.front; return !!f?.ready; };
+/** Centrado de cada cara, a la ficha: el dorso, solo si se ha girado la misma carta. */
+function centered(t) {
+  const c = t.cen?.result(); if (!c || !st.card || (t.back ? t.mine !== st.card.key && !(performance.now() - (st.front || -1e9) < 30000) : st.track !== t.id)) return;
+  if (t.back) t.mine = st.card.key; st.cen = { ...st.cen, [t.back ? 'back' : 'front']: c }; centerLine();
+}
+const pct = c => [c.h && '↔ ' + c.h.map(Math.round).join('/'), c.v && '↕ ' + c.v.map(Math.round).join('/')].filter(Boolean).join(' ');
+/** Tolerancia de PSA para un 10: 55/45 delante y 75/25 detrás. La medida baila cerca de un punto: a menos de eso, «justo». */
+function centerLine() {
+  const { front: f, back: b } = st.cen || {}, P = $('pCenter'); P.className = 'info'; P.textContent = ''; if (!st.card || st.res || !f && !b) return;
+  const over = Math.max(f ? f.worst - 55 : -99, b ? b.worst - 75 : -99), whole = f?.h && f.v;
+  P.textContent = 'Centrado: ' + [f && 'delante ' + pct(f), b && 'detrás ' + pct(b), over > 1.5 ? 'fuera del margen de PSA 10' : over > -1.5 ? 'justo para PSA 10' : whole ? 'dentro del margen de PSA 10' : ''].filter(Boolean).join(' · '); P.classList.toggle('worn', over > 1.5);
+}
 /** Resumen corto: dónde está cada marca se ve dibujado sobre la carta. */
 const zones = r => [r.folds.length && (r.folds.length > 1 ? r.folds.length + ' dobleces' : 'doblez en ' + NAMES[r.folds[0].part]), r.marks.length && (r.marks.length > 2 || r.folds.length && r.marks.length > 1 ? r.marks.length + ' zonas blancas' : r.marks.map(m => NAMES[m.part]).sort().join(' y '))].filter(Boolean).join(' y ');
 function wearLine() {
@@ -272,7 +287,7 @@ function header() {
 const noteUI = () => { const c = st.card; $('pNote').textContent = $('langs').dataset.auto === 'duda' ? 'idioma sin confirmar: el precio es el mismo en EN y ES' : [c.lang === 'es' && 'precio general, no específico del español', price()?.fijo && `dato del ${price().fijo.split('-').reverse().slice(0, 2).join('/')}`].filter(Boolean).join(' · '); };
 async function show(c, keep) {
   const my = st.card = c; st.vars = []; st.vi = 0; st.fail = false; if (!keep) st.ask = ''; say('');
-  st.lg = null; if (!keep) { st.res = null; st.wear = null; st.front = st.track ? performance.now() : 0; } $('langs').dataset.auto = ''; header();
+  st.lg = null; if (!keep) { st.res = null; st.wear = st.cen = null; st.front = st.track ? performance.now() : 0; } $('langs').dataset.auto = ''; header();
   $('pImg').onerror = null;
   $('pImg').src = c.img || !st.shot && c.ref ? (c.img || c.ref) + '/low.webp' : st.shot || 'icons/icon-192.png'; $('pImg').onerror = () => { $('pImg').onerror = null; $('pImg').src = st.shot || 'icons/icon-192.png'; };
   $('panel').hidden = false; st.load = true; paint();
@@ -294,7 +309,7 @@ function paint() {
   V.dataset.v = ''; V.textContent = '';
   if (!st.load) { if (st.fail) V.textContent = 'Sin conexión'; else if (!t) V.textContent = 'Sin precio'; else if (st.res) V.textContent = has ? 'Confirmando edición…' : ''; else if (has) { V.dataset.v = veredicto(a, p, st.pct, wearLevel()); V.textContent = SAYS[V.dataset.v]; } }
   $('pVars').replaceChildren(...(st.vars.length > 1 ? st.vars.map((v, i) => el('button', { textContent: v.label, className: i === st.vi ? 'on' : '', onclick: () => { st.vi = i; paint(); } })) : []));
-  noteUI(); wearLine(); psa10(); for (const t of live.tracks.values()) if (t.n > 1 && !t.back) label(t);
+  noteUI(); wearLine(); centerLine(); psa10(); for (const t of live.tracks.values()) if (t.n > 1 && !t.back) label(t);
 }
 /** Casilla PSA 10. Con clave: mediana de ventas cerradas. Sin clave o si falla: enlace a las ventas terminadas de eBay. Nunca se estima. */
 const ebay = c => {
@@ -326,7 +341,7 @@ $('bAsk').onclick = () => { $('pad').hidden = !$('pad').hidden; $('nav').hidden 
 $('bSave').onclick = async () => {
   const c = st.card, p = price(), a = askN();
   try {
-    await colPut({ uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), lang: c.lang, set: c.set, setName: c.setName, num: c.num, official: c.official, name: c.name, version: st.vars[st.vi]?.label || '', pagado: a > 0 ? a : null, mercado: p?.trend ?? null, desgaste: st.wear?.back || seenFront() ? wearLevel() : null, fecha: new Date().toISOString(), img: c.img || (st.shot ? '' : c.ref), foto: st.shot });
+    await colPut({ uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), lang: c.lang, set: c.set, setName: c.setName, num: c.num, official: c.official, name: c.name, version: st.vars[st.vi]?.label || '', pagado: a > 0 ? a : null, mercado: p?.trend ?? null, desgaste: st.wear?.back || seenFront() ? wearLevel() : null, centrado: st.cen?.front ? pct(st.cen.front) : '', fecha: new Date().toISOString(), img: c.img || (st.shot ? '' : c.ref), foto: st.shot });
     navigator.storage?.persist?.(); toast('Guardada en Mi colección'); hide();
   } catch { toast('No se pudo guardar'); }
 };
@@ -378,7 +393,7 @@ async function drawCol() {
   $('grid').replaceChildren(...(l.length ? l.map(c => {
     const im = el('img', { alt: '', loading: 'lazy', src: c.foto || (c.img ? c.img + '/low.webp' : 'icons/icon-192.png') }); if (c.img && c.foto) { const o = new Image; o.onload = () => { im.src = o.src; }; o.src = c.img + '/low.webp'; }
     let sure = 0; const del = el('button', { textContent: '✕', ariaLabel: 'Borrar ' + c.name, onclick: async () => { if (!sure) { sure = 1; del.textContent = '¿?'; setTimeout(() => { sure = 0; del.textContent = '✕'; }, 2500); return; } await colDel(c.uid); drawCol(); } });
-    return el('div', { className: 'it' }, im, del, el('b', { textContent: c.name }), el('small', { textContent: [numLabel(c), LANG_LABEL[c.lang], c.version].filter(Boolean).join(' · ') }), el('small', { textContent: `Pagado ${eur(c.pagado)}` }), el('small', { textContent: `Mercado ${eur(c.mercado)}` }), ...(c.desgaste == null ? [] : [el('small', { textContent: LEVELS[c.desgaste] })]), el('small', { textContent: new Date(c.fecha).toLocaleDateString('es-ES') }));
+    return el('div', { className: 'it' }, im, del, el('b', { textContent: c.name }), el('small', { textContent: [numLabel(c), LANG_LABEL[c.lang], c.version].filter(Boolean).join(' · ') }), el('small', { textContent: `Pagado ${eur(c.pagado)}` }), el('small', { textContent: `Mercado ${eur(c.mercado)}` }), ...(c.desgaste == null ? [] : [el('small', { textContent: LEVELS[c.desgaste] })]), ...(c.centrado ? [el('small', { textContent: 'Centrado ' + c.centrado })] : []), el('small', { textContent: new Date(c.fecha).toLocaleDateString('es-ES') }));
   }) : [el('p', { className: 'empty', textContent: 'Aún no has guardado cartas.' })]));
 }
 $('bCol').onclick = () => { $('col').hidden = false; drawCol(); };
@@ -392,7 +407,7 @@ $('bImp').onclick = () => $('fImp').click();
 $('fImp').onchange = async () => {
   try {
     const d = JSON.parse(await $('fImp').files[0].text()), s = (v, n = 120) => typeof v === 'string' ? v.slice(0, n) : '', num = v => typeof v === 'number' && isFinite(v) && v >= 0 ? v : null;
-    const l = d.cartas.filter(c => c && LANGS.includes(c.lang) && s(c.name) && s(c.uid) && !isNaN(Date.parse(c.fecha))).map(c => ({ uid: s(c.uid, 40), lang: c.lang, set: s(c.set), setName: s(c.setName), num: s(c.num), official: num(c.official) || 0, name: s(c.name), version: s(c.version), pagado: num(c.pagado), mercado: num(c.mercado), desgaste: [0, 1, 2, 3].includes(c.desgaste) ? c.desgaste : null, fecha: new Date(c.fecha).toISOString(), img: /^https:\/\/assets\.tcgdex\.net\//.test(c.img) ? s(c.img, 200) : '', foto: /^data:image\/jpeg;base64,/.test(c.foto) ? s(c.foto, 200000) : '' }));
+    const l = d.cartas.filter(c => c && LANGS.includes(c.lang) && s(c.name) && s(c.uid) && !isNaN(Date.parse(c.fecha))).map(c => ({ uid: s(c.uid, 40), lang: c.lang, set: s(c.set), setName: s(c.setName), num: s(c.num), official: num(c.official) || 0, name: s(c.name), version: s(c.version), pagado: num(c.pagado), mercado: num(c.mercado), desgaste: [0, 1, 2, 3].includes(c.desgaste) ? c.desgaste : null, centrado: /^[↔↕ \d/]{5,20}$/.test(c.centrado) ? c.centrado : '', fecha: new Date(c.fecha).toISOString(), img: /^https:\/\/assets\.tcgdex\.net\//.test(c.img) ? s(c.img, 200) : '', foto: /^data:image\/jpeg;base64,/.test(c.foto) ? s(c.foto, 200000) : '' }));
     await colPutAll(l); toast(`${l.length} cartas importadas`); drawCol();
   } catch { toast('Ese archivo no es una copia válida'); }
   $('fImp').value = '';
