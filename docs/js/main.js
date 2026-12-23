@@ -195,7 +195,7 @@ const zones = r => {
 };
 function wearLine() {
   const r = st.wear; $('pWear').className = 'info' + (r?.level ? ' worn' : '');
-  $('pWear').textContent = !st.card || st.res ? '' : r ? (r.level ? `${LEVELS[r.level]}: ${zones(r)} · ${r.level > 1 ? 'compara con DESDE' : 'la tendencia no lo descuenta'}` : `Dorso: sin marcas grandes${r.view < .8 ? ' en lo que se ve' : ''} · el desgaste fino, a ojo`) : st.track && st.card.lang !== 'ja' ? 'Gira la carta para ver el desgaste del dorso' : '';
+  $('pWear').textContent = !st.card || st.res ? '' : r ? (r.level ? `${LEVELS[r.level]}: ${zones(r)} · ${r.level > 1 ? 'compara con DESDE' : 'la tendencia no lo descuenta'}` : `Dorso: sin marcas grandes${r.view < .8 ? ' en lo que se ve' : ''} · ${r.light ? 'sobre fondo oscuro se ve mejor' : 'el desgaste fino, a ojo'}`) : st.track && st.card.lang !== 'ja' ? 'Gira la carta para ver el desgaste del dorso' : '';
 }
 /** El análisis encaja el borde mejor que el reconocedor: la diferencia se aplica al marco, sin saltos. */
 function tighten(t, quad) {
