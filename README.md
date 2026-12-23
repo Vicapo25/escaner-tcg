@@ -11,7 +11,7 @@ PWA estática para escanear cartas de Pokémon TCG (EN / ES / JP) y ver si compe
 - `node tests/real.mjs <salida> <fotos…>` — qué reconoce el visor en fotos reales.
 - `tools/fetch-art.mjs` y `tools/build-art.mjs` regeneran el índice de ilustraciones cuando salen sets nuevos.
 - `tools/build-index.mjs` regenera el índice de cartas. No es obligatorio: la app añade sola los sets nuevos.
-- `tools/build-prices.mjs` revisa los precios de TCGdex contra el catálogo público de Cardmarket y guarda en `docs/data/prices.json` los que faltan o están cruzados con otra carta. Esos llevan la fecha del día en que se generan: conviene repetirlo de vez en cuando.
+- `tools/build-prices.mjs` revisa los precios de TCGdex contra el catálogo público de Cardmarket y guarda en `docs/data/prices.json` los que faltan o están cruzados con otra carta. Qué carta es cada una se decide ahí; el precio lo renueva cada día `tools/refresh-prices.mjs` desde `.github/workflows/precios.yml`.
 - `tools/build-art-map.mjs` enlaza cartas japonesas sin imagen con la misma ilustración en inglés.
 - `tests/` — `e2e.mjs` (cámara simulada), `features.mjs` (funciones), `bench-live.mjs` (varias cartas en vivo), `bench-unseen.mjs` (que no invente cartas).
 
