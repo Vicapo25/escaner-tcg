@@ -1,7 +1,7 @@
 import { canvas, CARD_RATIO } from './vision.js';
 import { warp, homography, at } from './see.js';
 import { Wear, cellAt, creaseLine, NAMES } from './wear.js';
-import { loadIndex, refreshSets, fetchPrice, fetchPsa, getIndex, cardRef, numLabel, LANGS, LANG_LABEL, normNum, jaTwins, byId, langWords } from './data.js';
+import { loadIndex, refreshSets, fetchPrice, fetchPsa, testPsa, usdRate, getIndex, cardRef, numLabel, LANGS, LANG_LABEL, normNum, jaTwins, byId, langWords } from './data.js';
 import { initOCR, ocrFiles, ocrReady, ocr, readFrame, decide, textLang, TEXT_ZONES, Votes } from './reader.js';
 import { search, codeScore, wordHits } from './match.js';
 import { colAll, colPut, colDel, colPutAll } from './db.js';
@@ -53,7 +53,7 @@ video.onclick = e => {                                         // tocar para enf
 /* ---------- visor en vivo ---------- */
 const HINT = 'Apunta a una o varias cartas';
 const small = canvas(432, 880), sx = small.getContext('2d', { willReadFrequently: true }), full = canvas(2, 2), fx = full.getContext('2d');
-const live = { ready: false, busy: false, seq: 0, tracks: new Map(), unknown: [], sent: 0, prim: null, since: 0 };
+const live = { ready: false, busy: false, seq: 0, tracks: new Map(), unknown: [], sent: 0, prim: null, since: 0, gone: new Map(), memo: new Map(), grid: 0 };
 let eye;
 const startEye = () => new Promise((ok, ko) => { eye = new Worker('js/eye.js', { type: 'module' }); eye.onerror = ko; eye.onmessage = ({ data: m }) => { if (m.progress) { if (!st.card) say(`Descargando índice… ${Math.round(m.progress * 100)} %`); } else if (m.ready) { live.ready = true; ok(); } else if (m.failed) ko(Error('índice')); else seen(m); }; eye.postMessage({ bank: new URL('data/art', document.baseURI).href }); });
 /** Zona del vídeo que se ve en pantalla. */
@@ -71,13 +71,15 @@ function follow() {
   if (Math.max(Math.abs(u - N), Math.abs(v - N)) > 2 || ++flow.age > 12) key();
 }
 const backs = () => [...live.tracks.values()].filter(t => t.back && t.n > 1 && !t.miss).sort((a, b) => wide(b) - wide(a));
+/** Qué carta se está mirando de cerca para el desgaste: el dorso si lo hay; si no, el frontal de la ficha. */
+const subject = () => { const b = backs()[0]; if (b) return b.wear.n < 40 && b; const t = live.tracks.get(st.track); return t && !t.back && t.n > 2 && !t.miss && !t.flat && t.wear.n < 14 && t; };
 const needText = () => ocrReady() && (st.res || st.lg || !live.tracks.size && live.unknown.length || live.psa > 0);
 function send() {
   if (live.busy || !live.ready || document.hidden || sheetOpen() || !video.videoWidth || video.readyState < 2) return;
   const now = performance.now(); if (now - live.sent < ($('pad').hidden ? 50 : 350)) return;
   follow(); const was = live.at || [flow.x, flow.y], move = [flow.x - was[0], flow.y - was[1]]; live.at = [flow.x, flow.y];
   const [x, y, w, h] = view(), W = 432, H = Math.round(Math.min(1000, W * h / w)); if (small.width !== W || small.height !== H) { small.width = W; small.height = H; }
-  sx.drawImage(video, x, y, w, h, 0, 0, W, H); live.full = !live.ocr && !live.wearing && (needText() || backs().length > 0); if (live.full) { full.width = w; full.height = h; fx.drawImage(video, x, y, w, h, 0, 0, full.width, full.height); }
+  sx.drawImage(video, x, y, w, h, 0, 0, W, H); live.text = !live.ocr && needText(); live.look = !live.wearing && subject(); live.full = live.text || !!live.look; if (live.full) { full.width = w; full.height = h; fx.drawImage(video, x, y, w, h, 0, 0, full.width, full.height); }
   const d = sx.getImageData(0, 0, W, H); live.busy = true; live.sent = now; eye.postMessage({ seq: ++live.seq, move, w: W, h: H, max: 3, buf: d.data.buffer }, [d.data.buffer]);
 }
 /** Posibles cartas de una ilustración: la occidental (EN/ES) y las japonesas, con reediciones. */
@@ -92,34 +94,37 @@ function options(ids) {
 function seen(m) {
   live.busy = false; if (m.error) console.warn(m.error); live.unknown = m.unknown; const now = performance.now(), keep = new Set();
   for (const c of m.cards) {
-    keep.add(c.id); let t = live.tracks.get(c.id);
-    if (!t && c.ids[0][0] === 'dorso') { t = { id: c.id, back: true, opts: [], card: null, wear: new Wear, draw: here(c.quad), was: [flow.x, flow.y], born: now }; live.tracks.set(c.id, t); }
-    if (!t) { const opts = options(c.ids); if (!opts.length) { keep.delete(c.id); continue; } t = { id: c.id, opts, card: opts.length === 1 ? opts[0] : null, draw: here(c.quad), was: [flow.x, flow.y], born: now }; live.tracks.set(c.id, t); }
+    keep.add(c.id); let t = live.tracks.get(c.id), g = !t && live.gone.get(c.id);
+    if (g) { t = g; live.gone.delete(c.id); Object.assign(t, { el: null, fix: null, draw: here(c.quad), was: [flow.x, flow.y] }); live.tracks.set(c.id, t); }   // se había perdido un momento: conserva todo lo visto
+    if (!t && c.ids[0][0] === 'dorso') { t = { id: c.id, back: true, opts: [], card: null, wear: new Wear, draw: here(c.quad), was: [flow.x, flow.y] }; live.tracks.set(c.id, t); }
+    if (!t) { const opts = options(c.ids); if (!opts.length) { keep.delete(c.id); continue; } t = { id: c.id, opts, card: opts.length === 1 ? opts[0] : null, wear: new Wear(true), draw: here(c.quad), was: [flow.x, flow.y] }; const m = live.memo.get(opts[0].key); if (m && now - m.at < 90000) t.card = m.card; live.tracks.set(c.id, t); }
     if (t.fix) c.quad = c.quad.map((p, i) => [p[0] + t.fix[i][0], p[1] + t.fix[i][1]]);
-    Object.assign(t, { quad: c.quad, at: live.at, miss: c.miss, n: c.n, t: now }); if (t.n > 1) label(t);
+    Object.assign(t, { quad: c.quad, at: live.at, miss: c.miss, n: c.n, part: c.part }); if (t.n > 1) label(t);
   }
-  for (const [id, t] of live.tracks) if (!keep.has(id)) { t.el?.remove(); live.tracks.delete(id); }
-  lookBack(now); $('count').textContent = live.tracks.size ? live.tracks.size + (live.tracks.size === 1 ? ' carta' : ' cartas') : ''; stars(); if (!sheetOpen()) { pick(now); if (st.res && !live.ocr && now - st.res.t > 12000) return ask(); if (live.full && !live.ocr) { live.ocr = true; readText().catch(e => console.warn(e)).finally(() => { live.ocr = false; }); } }
+  for (const [id, t] of live.tracks) if (!keep.has(id)) { t.el?.remove(); live.tracks.delete(id); t.lost = now; live.gone.set(id, t); } for (const [id, t] of live.gone) if (now - t.lost > 6000) live.gone.delete(id);
+  if (live.look) look(now, live.look); far(); $('count').textContent = live.tracks.size ? live.tracks.size + (live.tracks.size === 1 ? ' carta' : ' cartas') : ''; stars(); if (!sheetOpen()) { pick(now); if (st.res && !live.ocr && now - st.res.t > 12000) return ask(); if (live.text && !live.ocr) { live.ocr = true; readText().catch(e => console.warn(e)).finally(() => { live.ocr = false; }); } }
 }
 /** Dónde está ahora una carta vista en el último fotograma analizado. */
 const here = (q, a = live.at) => q.map(p => [p[0] + flow.x - a[0], p[1] + flow.y - a[1]]);
 const wide = t => { const q = t.quad, a = innerWidth, b = innerHeight; return (Math.hypot((q[1][0] - q[0][0]) * a, (q[1][1] - q[0][1]) * b) + Math.hypot((q[2][0] - q[3][0]) * a, (q[2][1] - q[3][1]) * b)) / 2; };
 /** Qué carta va en la ficha de arriba: la que domina la imagen, o la que se ha tocado. */
 function pick(now) {
-  const l = [...live.tracks.values()].filter(t => !t.back && t.n > 1 && !t.miss).map(t => ({ t, w: wide(t) })).sort((a, b) => b.w - a.w); if (!l.length) { const b = backs()[0]; if (b?.far) say('Acerca más la carta para ver el desgaste'); else if (!st.card) say(b ? '' : HINT); else if (b) say(''); return; }
+  const l = [...live.tracks.values()].filter(t => !t.back && t.n > 1 && !t.miss).map(t => ({ t, w: wide(t) })).sort((a, b) => b.w - a.w); if (!l.length) { const b = backs()[0]; if (b?.far) say('Acerca la carta para ver el desgaste'); else if (!st.card) say(b ? '' : HINT); else if (b) say(''); return; }
   if (l.some(x => x.t.id === st.track)) st.front = now;
-  if (l[0].w > innerWidth * .86) say('Aleja un poco el móvil'); else if (!st.card) say(l.length > 1 ? 'Toca la que te interese' : HINT); else say('');
+  if (!st.card) say(l.length > 1 ? 'Toca la que te interese' : HINT); else say('');
   if (st.ask || st.pinned || !$('pad').hidden) return;
-  const a = l[0]; if (l[1] && l[1].w > a.w * .72) { live.prim = null; return; }
+  if (st.card && l.length > 2 && l[0].w < innerWidth * .42) { live.grid ||= now; if (now - live.grid > 1200 && !l.some(x => x.t.id === st.track && now - live.since < 4000)) { hide(true); return; } } else live.grid = 0;   // de vuelta a la vista de varias cartas, la ficha anterior sobra
+  const mid = ({ t }) => { const q = t.quad, X = q.map(p => p[0]), Y = q.map(p => p[1]); return Math.min(...X) < .5 && Math.max(...X) > .5 && Math.min(...Y) < .46 && Math.max(...Y) > .46; };
+  const a = l.find(x => x.w > innerWidth * .45 && mid(x)) || l[0]; if (l.some(x => x !== a && x.w > a.w * .72) && a.w < innerWidth * .45) { live.prim = null; return; }
   if (st.skip && st.skip.k === a.t.opts[0].key) { if (now - st.skip.t < 4000) { st.skip.t = now; return; } st.skip = null; }
   if (live.prim !== a.t.id) { live.prim = a.t.id; live.since = now; } if (st.track === a.t.id && st.card) return;
   if (st.card && a.t.opts.some(o => o.set === st.card.set && normNum(o.num) === normNum(st.card.num))) { st.track = a.t.id; a.t.card ??= st.card; if (st.res) st.res.id = a.t.id; return; }
-  if (now - live.since > (st.card ? 450 : 120)) focus(a.t);
+  if (now - live.since > (st.card && live.tracks.has(st.track) ? 300 : 80)) focus(a.t);
 }
 /** Lleva una carta a la ficha. Si hay varias ediciones posibles, lee el texto para decidir. */
 function focus(t) {
-  st.track = t.id; st.shot = snap(t); navigator.vibrate?.(30); live.psa = 2; votes.clear(); show(t.card || t.opts[0]);
-  if (t.card) autoLang(t.card, t.text); else { st.res = { id: t.id, opts: t.opts.map(o => ({ ...o })), n: 0, text: { en: 0, es: 0 }, t: performance.now() }; $('langs').dataset.auto = 'leyendo'; paint(); }
+  st.track = t.id; st.shot = snap(t); navigator.vibrate?.(30); live.psa = 2; votes.clear(); show(t.card || t.opts[0]); const m = live.memo.get(t.opts[0].key);
+  if (m && t.card === m.card) { $('langs').dataset.auto = 'ok'; noteUI(); } else if (t.card) autoLang(t.card, t.text);   // recién vista: no hace falta volver a leerla else { st.res = { id: t.id, opts: t.opts.map(o => ({ ...o })), n: 0, text: { en: 0, es: 0 }, t: performance.now() }; $('langs').dataset.auto = 'leyendo'; paint(); }
 }
 const px = (q, c) => q.map(p => [p[0] * c.width, p[1] * c.height]);
 function straight(c, ctx, quad, w) {
@@ -142,7 +147,7 @@ async function readText() {
     const R = st.res, first = R.opts.find(o => o.lang !== 'ja')?.name.split(/[ -]/)[0], add = r => { R.text.en += r.en; R.text.es += r.es; return r.en + r.es; };
     const done = () => {
       if (st.res !== R) return true; const l = R.opts.slice().sort((a, b) => b.pts - a.pts); if (l[0].pts - (l[1]?.pts ?? -9) < 1.5) return false;
-      st.res = null; t.card = l[0]; t.text = R.text; if (l[0].key !== st.card.key) show(l[0], true); autoLang(l[0], R.text); label(t, true); paint(); return true;
+      st.res = null; t.card = l[0]; t.text = R.text; if (l[0].key !== st.card.key) show(l[0], true); autoLang(l[0], R.text); if (l[0].lang === 'ja') remember(); label(t); paint(); return true;
     };
     const west = p => { for (const o of R.opts) o.pts += o.lang === 'ja' ? -p : 0; };
     R.n++;
@@ -166,36 +171,44 @@ async function readUnknown() {
   votes.clear(); st.shot = canvasShot(card); st.track = null; if (d.card) { show(d.card); $('langs').dataset.auto = 'ok'; } else choose(d.choose);
 }
 
-/* etiquetas y esquinas sobre el vídeo */
+/* etiquetas sobre el vídeo */
 const prices = new Map(); let loading = 0; const queue = [];
 function priceOf(c) {
   const p = prices.get(c.key); if (p) return p; const n = { s: 'espera' }; prices.set(c.key, n); queue.push([c, n]); pump(); return n;
 }
 function pump() { while (loading < 4 && queue.length) { const [c, n] = queue.shift(); loading++; fetchPrice(c).then(p => { n.s = 'ok'; n.v = p.variants[0]?.price?.trend ?? p.variants.find(v => v.price?.trend)?.price.trend ?? null; }).catch(() => { n.s = 'mal'; setTimeout(() => prices.delete(c.key), 8000); }).finally(() => { loading--; pump(); for (const t of live.tracks.values()) if (t.n > 1) label(t); stars(); }); } }
 function label(t) {
-  if (t.back) { if (!t.el) { t.el = el('span', { className: 'tag' }); $('tags').append(t.el); } const r = t.res, txt = r?.ready ? 'Dorso: ' + LEVELS[r.level].toLowerCase() : t.far ? 'Dorso' : 'Mirando el dorso…'; if (t.el.textContent !== txt) t.el.textContent = txt; t.el.classList.toggle('worn', r?.ready && r.level > 0); t.el.classList.toggle('off', t.miss > 1); return; }
+  if (t.back) { if (!t.el) { t.el = el('span', { className: 'tag' }); $('tags').append(t.el); } const r = t.res, txt = r?.ready ? 'Dorso: ' + LEVELS[r.level].toLowerCase() : t.far ? 'Dorso' : 'Mirando el dorso…'; if (t.el.textContent !== txt) t.el.textContent = txt; t.el.classList.toggle('worn', !!r?.ready && r.level > 0); t.el.classList.toggle('off', t.miss > 0); return; }
   const c = t.card || t.opts[0], p = priceOf(c), txt = p.s === 'ok' ? (p.v == null ? 'Sin precio' : (t.card || t.opts.length === 1 ? '' : '≈ ') + eur(p.v)) : p.s === 'mal' ? c.name : '…';
   if (!t.el) { t.el = el('button', { className: 'tag', onclick: () => { st.pinned = true; st.skip = null; st.ask = ''; $('pad').hidden = true; $('nav').hidden = false; focus(t); } }); $('tags').append(t.el); }
-  if (t.el.textContent !== txt) t.el.textContent = txt; t.el.ariaLabel = `${c.name}, ${txt}`; t.v = p.v ?? 0; t.el.classList.toggle('sel', st.track === t.id && !!st.card); t.el.classList.toggle('off', t.miss > 1);
+  if (t.el.textContent !== txt) t.el.textContent = txt; t.el.ariaLabel = `${c.name}, ${txt}`; t.v = p.v ?? 0; const on = st.track === t.id && !!st.card; t.el.classList.toggle('sel', on); t.el.dataset.v = on ? $('verdict').dataset.v : ''; t.el.classList.toggle('off', t.miss > 0);
 }
 /** Con varias a la vista, destaca la de más valor. */
 function stars() { const l = [...live.tracks.values()], m = Math.max(0, ...l.map(t => t.v || 0)); for (const t of l) t.el?.classList.toggle('best', l.length > 1 && m > 0 && t.v === m); }
-/* desgaste: con el dorso a la vista se acumulan miradas y se marca lo que se repite */
+/* desgaste, por detrás y por delante: se acumulan miradas de cerca y de lejos y se marca lo que se repite */
 const LEVELS = ['Sin marcas grandes', 'Desgaste leve', 'Desgaste claro', 'Desgaste fuerte'];
 let wearer;
-function lookBack(now) {
-  const t = backs()[0]; if (!t || !live.full || live.wearing || sheetOpen()) return; const w = wide(t) * full.width / innerWidth; t.far = w < 460; label(t); if (t.far || t.wear.n >= 40 || now - (t.looked || 0) < 180) return;
+const refUrl = t => t.back ? new URL('data/dorso.webp', document.baseURI).href : (c => (c.img || c.ref) ? (c.img || c.ref) + '/low.webp' : '')(t.card || t.opts[0]);
+const far = () => { for (const t of backs()) { t.far = wide(t) * full.width / innerWidth < 460; label(t); } };
+function look(now, t) {
+  if (sheetOpen() || t.miss || live.tracks.get(t.id) !== t || now - (t.looked || 0) < 60) return; const w = wide(t) * full.width / innerWidth, url = refUrl(t); if (w < 460 || !url) return;
   const q = px(t.quad, full), X = q.map(p => p[0]), Y = q.map(p => p[1]), m = w * .05, x0 = Math.max(0, Math.floor(Math.min(...X) - m)), y0 = Math.max(0, Math.floor(Math.min(...Y) - m)), W = Math.min(full.width, Math.ceil(Math.max(...X) + m)) - x0, H = Math.min(full.height, Math.ceil(Math.max(...Y) + m)) - y0; if (W < 100 || H < 100) return;
-  if (!wearer) { wearer = new Worker('js/wear-worker.js', { type: 'module' }); wearer.onerror = () => { live.wearing = false; }; wearer.onmessage = ({ data: { id, r } }) => { live.wearing = false; const t = live.tracks.get(id); if (!t || !r) return; tighten(t, r.quad); t.res = t.wear.add(r).result(); label(t); if (t.res.ready && st.card && performance.now() - (st.front || -1e9) < 30000 || t.mine && t.mine === st.card?.key) { t.mine = st.card.key; st.wear = t.res; paint(); } }; }
-  const d = fx.getImageData(x0, y0, W, H); t.looked = now; t.look = [t.quad, x0, y0, full.width, full.height]; live.wearing = true; wearer.postMessage({ id: t.id, w: W, h: H, quad: q.map(p => [p[0] - x0, p[1] - y0]), buf: d.data.buffer }, [d.data.buffer]);
+  if (!wearer) { wearer = new Worker('js/wear-worker.js', { type: 'module' }); wearer.onerror = () => { live.wearing = false; }; wearer.onmessage = ({ data: { id, r } }) => { live.wearing = false; const t = live.tracks.get(id) || live.gone.get(id); if (t) looked(t, r); }; }
+  const d = fx.getImageData(x0, y0, W, H); t.looked = now; t.look = [t.quad, x0, y0, full.width, full.height]; live.wearing = true; wearer.postMessage({ id: t.id, w: W, h: H, front: !t.back, part: t.part < .98, ref: url, quad: q.map(p => [p[0] - x0, p[1] - y0]), buf: d.data.buffer }, [d.data.buffer]);
 }
-const zones = r => {
-  const f = [...new Set(r.folds.map(f => NAMES[f.part].replace('borde ', '')))], m = r.marks.slice(0, f.length ? 1 : 2).map(m => NAMES[m.part]), more = r.marks.length - m.length;
-  return [f.length && `${r.folds.length > 1 ? r.folds.length + ' dobleces' : 'doblez'} (${f.join(', ')})`, ...m].filter(Boolean).join(', ') + (more > 0 ? ` y ${more} más` : '');
-};
+/** Llega una mirada: se suma a las anteriores y se cuenta en la ficha. */
+function looked(t, r) {
+  if (t.part > .97) t.tries = (t.tries || 0) + 1; if (r) { tighten(t, r.quad); t.res = t.wear.add(r).result(); }
+  if (!t.back) { if (t.tries >= 8 && !t.res?.ready) t.flat = true; if (st.track === t.id && st.card && (t.flat || t.res)) { const f = st.wear?.front; st.wear = { ...st.wear, front: f && f.key !== t.id && t.res && t.res.n < 5 ? f : t.res && { ...t.res, key: t.id }, flat: t.flat }; paint(); } return; }
+  if (!r) return; label(t); if (t.res.ready && st.card && performance.now() - (st.front || -1e9) < 30000 || t.mine && t.mine === st.card?.key) { t.mine = st.card.key; st.wear = { ...st.wear, back: t.res }; paint(); }
+}
+const wearLevel = () => Math.max(st.wear?.back?.level || 0, seenFront() ? st.wear.front.level : 0), seenFront = () => { const f = st.wear?.front; return !!f?.ready; };
+/** Resumen corto: dónde está cada marca se ve dibujado sobre la carta. */
+const zones = r => [r.folds.length && (r.folds.length > 1 ? r.folds.length + ' dobleces' : 'doblez en ' + NAMES[r.folds[0].part]), r.marks.length && (r.marks.length > 2 || r.folds.length && r.marks.length > 1 ? r.marks.length + ' zonas blancas' : r.marks.map(m => NAMES[m.part]).sort().join(' y '))].filter(Boolean).join(' y ');
 function wearLine() {
-  const r = st.wear; $('pWear').className = 'info' + (r?.level ? ' worn' : '');
-  $('pWear').textContent = !st.card || st.res ? '' : r ? (r.level ? `${LEVELS[r.level]}: ${zones(r)} · ${r.level > 1 ? 'compara con DESDE' : 'la tendencia no lo descuenta'}` : `Dorso: sin marcas grandes${r.view < .8 ? ' en lo que se ve' : ''} · ${r.light ? 'sobre fondo oscuro se ve mejor' : 'el desgaste fino, a ojo'}`) : st.track && st.card.lang !== 'ja' ? 'Gira la carta para ver el desgaste del dorso' : '';
+  const { back: b, front: f, flat } = st.wear || {}, n = wearLevel(), ja = st.card?.lang === 'ja', P = $('pWear'); P.className = 'info' + (n ? ' worn' : ''); if (!st.card || st.res) { P.textContent = ''; return; }
+  const F = seenFront() ? (f.level ? 'delante: ' + zones(f) : 'delante: sin marcas grandes') : flat ? 'delante: este borde no se puede medir' : '', B = b ? (b.level ? 'detrás: ' + zones(b) : `detrás: sin marcas grandes${b.view < .8 ? ' en lo que se ve' : ''}`) : '';
+  const l = [n ? LEVELS[n] : '', F, B, n > 1 ? 'compara con DESDE' : b && !b.level && b.light ? 'sobre fondo oscuro se ve mejor' : !b && st.track && !ja ? 'gira la carta para ver el dorso' : ''].filter(Boolean).join(' · '); P.textContent = l && l[0].toUpperCase() + l.slice(1);
 }
 /** El análisis encaja el borde mejor que el reconocedor: la diferencia se aplica al marco, sin saltos. */
 function tighten(t, quad) {
@@ -203,13 +216,13 @@ function tighten(t, quad) {
 }
 /** Marcas sobre el dorso, con su letrero al lado. */
 function drawWear(t, q, W, H) {
-  const M = homography(q), mid = at(M, .5, .5), used = []; lx.font = '600 12px system-ui,sans-serif'; lx.textBaseline = 'middle';
+  const M = homography(q), mid = at(M, .5, .5), used = [], top = $('panel').hidden ? 60 : $('panel').getBoundingClientRect().bottom; lx.font = '600 12px system-ui,sans-serif'; lx.textBaseline = 'middle';
   const col = t.res.level > 1 ? '#ff8a3d' : '#ffd54a'; lx.strokeStyle = col;
   for (const m of t.res.marks) for (const c of m.cells) { const [a, b] = [-.5, .5].map(k => { const { x, y } = cellAt(c, k); return at(M, x, y); }); lx.globalAlpha = .45; lx.lineWidth = 12; lx.beginPath(); lx.moveTo(...a); lx.lineTo(...b); lx.stroke(); lx.globalAlpha = 1; }
   lx.strokeStyle = '#ff4d4f'; lx.lineWidth = 4; for (const f of t.res.folds) { const [a, b] = creaseLine(f.at).map(p => at(M, ...p)); lx.beginPath(); lx.moveTo(...a); lx.lineTo(...b); lx.stroke(); } lx.strokeStyle = col;
   const tags = [...t.res.folds.map(f => ({ txt: 'doblez', c: cellAt(f.cell) })), ...t.res.marks.map(m => ({ txt: NAMES[m.part], c: cellAt(m.cells[m.cells.length >> 1]) }))].slice(0, 5);
   for (const { txt, c } of tags) {
-    const p = at(M, c.x, c.y), w = lx.measureText(txt).width + 16, x = Math.max(6, Math.min(W - w - 6, p[0] + (mid[0] - p[0]) * .35 - w / 2)); let y = p[1] + (mid[1] - p[1]) * .16; while (used.some(u => Math.abs(u[1] - y) < 26 && x < u[0] + u[2] && u[0] < x + w)) y += 26; if (y > Math.max(...q.map(p => p[1])) - 8) continue; used.push([x, y, w]);
+    const p = at(M, c.x, c.y); if (p[0] < -4 || p[0] > W + 4 || p[1] < top || p[1] > H - 130) continue; const w = lx.measureText(txt).width + 16, x = Math.max(6, Math.min(W - w - 6, p[0] + (mid[0] - p[0]) * .35 - w / 2)); let y = p[1] + (mid[1] - p[1]) * .16; while (used.some(u => Math.abs(u[1] - y) < 26 && x < u[0] + u[2] && u[0] < x + w)) y += 26; if (y > Math.max(...q.map(p => p[1])) - 8) continue; used.push([x, y, w]);
     lx.lineWidth = 1.2; lx.beginPath(); lx.moveTo(p[0], p[1]); lx.lineTo(x + w / 2, y); lx.stroke(); lx.fillStyle = 'rgba(9,20,28,.9)'; lx.beginPath(); lx.roundRect ? lx.roundRect(x, y - 11, w, 22, 11) : lx.rect(x, y - 11, w, 22); lx.fill(); lx.stroke(); lx.fillStyle = '#fff'; lx.fillText(txt, x + 8, y + .5);
   }
 }
@@ -219,10 +232,9 @@ function draw() {
   lx.setTransform(r, 0, 0, r, 0, 0); lx.clearRect(0, 0, W, H); lx.lineCap = 'round'; lx.lineJoin = 'round';
   follow();
   for (const t of live.tracks.values()) {
-    if (t.n < 2 || !t.quad) continue; const to = here(t.quad, t.at), mx = flow.x - t.was[0], my = flow.y - t.was[1]; t.was = [flow.x, flow.y]; t.draw.forEach((p, i) => { p[0] += mx; p[1] += my; p[0] += (to[i][0] - p[0]) * .35; p[1] += (to[i][1] - p[1]) * .35; });
-    const q = t.draw.map(p => [p[0] * W, p[1] * H]), on = st.track === t.id && st.card, v = on ? $('verdict').dataset.v : ''; lx.strokeStyle = v === 'si' ? '#1fc46a' : v === 'no' ? '#ff4d4f' : v === 'ojo' ? '#ffb347' : on ? '#fff' : t.el?.classList.contains('best') ? '#ffd54a' : 'rgba(94,234,212,.9)'; lx.lineWidth = on ? 4 : 2.5; lx.beginPath();
-    for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4], z = q[(i + 3) % 4], k = .2; lx.moveTo(a[0] + (z[0] - a[0]) * k, a[1] + (z[1] - a[1]) * k); lx.lineTo(a[0], a[1]); lx.lineTo(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k); } lx.stroke(); if (t.back && t.res?.ready) drawWear(t, q, W, H);
-    if (t.el) { const w = t.el.offsetWidth, cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, by = Math.max(...q.map(p => p[1])); t.el.style.transform = `translate(${Math.round(Math.max(4, Math.min(W - w - 4, cx - w / 2)))}px,${Math.round(Math.min(H - 120, t.back ? by + 10 : by - 40))}px)`; }
+    if (t.n < 2 || !t.quad) continue; const to = here(t.quad, t.at), mx = flow.x - t.was[0], my = flow.y - t.was[1]; t.was = [flow.x, flow.y]; t.draw.forEach((p, i) => { p[0] += mx; p[1] += my; p[0] += (to[i][0] - p[0]) * .5; p[1] += (to[i][1] - p[1]) * .5; });
+    const q = t.draw.map(p => [p[0] * W, p[1] * H]); if (t.res?.level && t.res.ready) drawWear(t, q, W, H);
+    if (t.el) { const w = t.el.offsetWidth, cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, by = Math.max(...q.map(p => p[1])); t.el.style.transform = `translate(${Math.round(Math.max(4, Math.min(W - w - 4, cx - w / 2)))}px,${Math.round(Math.max(70, Math.min(H - 170, t.back ? by + 10 : by - 40)))}px)`; }
   }
   requestAnimationFrame(draw);
 }
@@ -231,9 +243,10 @@ function autoLang(c, text) {
   st.lg = null; $('langs').dataset.auto = 'ok'; if (c.lang === 'ja') return;
   st.lg = { en: text?.en || 0, es: text?.es || 0, n: 0, t: performance.now() }; const g = st.lg; $('langs').dataset.auto = 'leyendo'; if (!settle()) langWords(c.set, c.num).then(w => { g.words = w; }).catch(() => {});
 }
+const remember = () => { const t = live.tracks.get(st.track); if (t?.opts.length && st.card) live.memo.set(t.opts[0].key, { card: st.card, at: performance.now() }); };
 function settle(force) {
   const g = st.lg, d = g.es - g.en; if (Math.abs(d) < 2.5 && !force) return false;
-  st.lg = null; const sure = Math.abs(d) >= 1.2; $('langs').dataset.auto = sure ? 'ok' : 'duda'; const l = !sure ? st.card.lang : d > 0 ? 'es' : 'en'; if (l !== st.card.lang) swapLang(l); else header(); return true;
+  st.lg = null; const sure = Math.abs(d) >= 1.2; $('langs').dataset.auto = sure ? 'ok' : 'duda'; const l = !sure ? st.card.lang : d > 0 ? 'es' : 'en'; if (l !== st.card.lang) swapLang(l); else header(); if (sure) remember(); return true;
 }
 /** Cambia EN↔ES sin tocar el precio ni lo que ya has escrito. */
 function swapLang(l) {
@@ -278,9 +291,9 @@ function paint() {
   $('pAsk').textContent = st.ask ? st.ask + ' €' : '';
   $('pAvg').textContent = st.load ? '' : p ? 'Media ' + [[30, p.avg30], [7, p.avg7], [1, p.avg1]].map(([d, v]) => `${d} d ${v == null ? '—' : num2(v)}`).join(' · ') + '\u00a0€' + (st.old ? ` · sin conexión, precio del ${new Date(st.old).toLocaleDateString('es-ES')}` : '') : st.fail || !st.vars?.length ? '' : 'No hay un precio fiable de esta carta';
   V.dataset.v = ''; V.textContent = '';
-  if (!st.load) { if (st.fail) V.textContent = 'Sin conexión'; else if (!t) V.textContent = 'Sin precio'; else if (st.res) V.textContent = has ? 'Confirmando edición…' : ''; else if (has) { V.dataset.v = veredicto(a, p, st.pct, st.wear?.level); V.textContent = SAYS[V.dataset.v]; } }
+  if (!st.load) { if (st.fail) V.textContent = 'Sin conexión'; else if (!t) V.textContent = 'Sin precio'; else if (st.res) V.textContent = has ? 'Confirmando edición…' : ''; else if (has) { V.dataset.v = veredicto(a, p, st.pct, wearLevel()); V.textContent = SAYS[V.dataset.v]; } }
   $('pVars').replaceChildren(...(st.vars.length > 1 ? st.vars.map((v, i) => el('button', { textContent: v.label, className: i === st.vi ? 'on' : '', onclick: () => { st.vi = i; paint(); } })) : []));
-  noteUI(); wearLine(); psa10();
+  noteUI(); wearLine(); psa10(); for (const t of live.tracks.values()) if (t.n > 1 && !t.back) label(t);
 }
 /** Casilla PSA 10. Con clave: mediana de ventas cerradas. Sin clave o si falla: enlace a las ventas terminadas de eBay. Nunca se estima. */
 const ebay = c => {
@@ -288,31 +301,31 @@ const ebay = c => {
   return 'https://www.ebay.com/sch/i.html?' + new URLSearchParams({ _nkw: [(en || c).name, c.num, c.lang === 'ja' ? 'Japanese' : (en || c).setName, /^(Normal|Holo)?$/.test(v) ? '' : v, '"PSA 10"'].filter(Boolean).join(' '), LH_Sold: 1, LH_Complete: 1 });
 };
 function psa10() {
-  const c = st.card, v = st.vars[st.vi], B = $('pTen'), N = $('pTenNote'), k = `${c.key}|${st.vi}|${LS.pokeinvest || ''}`, link = (t = '') => { B.textContent = 'Ventas ↗'; B.className = 'link'; N.textContent = t; $('pPsa').href = ebay(c); };
+  const c = st.card, v = st.vars[st.vi], B = $('pTen'), N = $('pTenNote'), k = `${c.key}|${st.vi}|${LS.pokeinvest || ''}`, link = (t = '', b = '—') => { B.textContent = b; B.className = b === '—' ? '' : 'link'; N.textContent = t; $('pPsa').href = ebay(c); };
   if (st.load || st.res) { st.ten = ''; clearTimeout(st.tenT); B.className = ''; B.textContent = '…'; N.textContent = ''; $('pPsa').href = ebay(c); return; }
-  if (st.ten === k) return; st.ten = k; clearTimeout(st.tenT); link(); if (!LS.pokeinvest || !v?.tcg) return;
+  if (st.ten === k) return; st.ten = k; clearTimeout(st.tenT); if (!LS.pokeinvest) return link('', 'Activar'); link(); if (!v?.tcg) return;
   B.className = ''; B.textContent = '…';
   st.tenT = setTimeout(async () => {                             // espera a que la carta se quede quieta: cada consulta cuenta
     let r, bad; try { r = await fetchPsa(v, LS.pokeinvest); } catch (e) { bad = e.status === 401 ? 'PSA 10: clave no válida, revísala en Ajustes' : e.status === 429 ? 'PSA 10: consultas del mes agotadas' : 'PSA 10: fuente no disponible ahora'; }
     if (st.ten !== k) return; if (bad) return link(bad);
-    $('pPsa').href = r.url || ebay(c); B.textContent = r.usd ? num2(r.usd) + ' $' : 'Sin ventas';
-    N.replaceChildren(r.usd ? `PSA 10: ${r.last ? 'última venta' + (r.date ? ' ' + new Date(r.date).toLocaleDateString('es-ES') : '') : `${r.n} ventas en ${r.days} d`}${c.lang === 'es' ? ', copia en inglés' : ''} · ` : '', el('a', { href: 'https://www.pokeinvest.io', target: '_blank', rel: 'noopener', textContent: 'Prices by PokeInvest' }));
+    $('pPsa').href = r.url || ebay(c); const e = usdRate(); B.textContent = r.usd ? e ? eur(r.usd * e) : num2(r.usd) + ' $' : 'Sin ventas';
+    N.replaceChildren(r.usd ? `PSA 10 vendida: ${r.last ? 'última venta' + (r.date ? ' ' + new Date(r.date).toLocaleDateString('es-ES') : '') : `mediana de ${r.n} ventas en ${r.days} d`}${e ? ` (${num2(r.usd)} $)` : ''}${c.lang === 'es' ? ', copia en inglés' : ''} · ` : '', el('a', { href: 'https://www.pokeinvest.io', target: '_blank', rel: 'noopener', textContent: 'Prices by PokeInvest' }));
   }, 700);
 }
-function hide() {
-  const t = live.tracks.get(st.track); if (t?.opts.length) st.skip = { k: t.opts[0].key, t: performance.now() };
+function hide(auto) {
+  const t = live.tracks.get(st.track); if (auto !== true && t?.opts.length) st.skip = { k: t.opts[0].key, t: performance.now() };
   st.card = null; st.lg = st.res = st.track = null; st.pinned = false; st.ask = ''; votes.clear(); $('panel').hidden = $('pad').hidden = true; $('nav').hidden = false; $('psa').hidden = true; say(HINT);
 }
 for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫']) $('keys').append(el('button', { textContent: k, ariaLabel: k === '⌫' ? 'Borrar' : k, onclick: () => {
   if (k === '⌫') st.ask = st.ask.slice(0, -1); else if (k === ',') { if (!st.ask.includes(',')) st.ask = (st.ask || '0') + ','; } else if (/,\d\d$/.test(st.ask) || st.ask.replace(/,.*/, '').length >= 6 && !st.ask.includes(',')) return; else st.ask = st.ask === '0' ? k : st.ask + k;
   paint();
 } }));
-$('pClose').onclick = $('bNext').onclick = hide;
+$('pClose').onclick = $('bNext').onclick = () => hide();
 $('bAsk').onclick = () => { $('pad').hidden = !$('pad').hidden; $('nav').hidden = !$('pad').hidden; };
 $('bSave').onclick = async () => {
   const c = st.card, p = price(), a = askN();
   try {
-    await colPut({ uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), lang: c.lang, set: c.set, setName: c.setName, num: c.num, official: c.official, name: c.name, version: st.vars[st.vi]?.label || '', pagado: a > 0 ? a : null, mercado: p?.trend ?? null, desgaste: st.wear?.level ?? null, fecha: new Date().toISOString(), img: c.img || (st.shot ? '' : c.ref), foto: st.shot });
+    await colPut({ uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), lang: c.lang, set: c.set, setName: c.setName, num: c.num, official: c.official, name: c.name, version: st.vars[st.vi]?.label || '', pagado: a > 0 ? a : null, mercado: p?.trend ?? null, desgaste: st.wear?.back || seenFront() ? wearLevel() : null, fecha: new Date().toISOString(), img: c.img || (st.shot ? '' : c.ref), foto: st.shot });
     navigator.storage?.persist?.(); toast('Guardada en Mi colección'); hide();
   } catch { toast('No se pudo guardar'); }
 };
@@ -343,8 +356,13 @@ const find = () => {
   if (q && !l.length && !cert) $('found').append(el('p', { className: 'empty', textContent: 'Nada encontrado. Prueba con el número y el total, por ejemplo 099/086.' }));
 };
 $('q').oninput = find;
-$('sKey').onchange = () => { const k = $('sKey').value.trim(); if (k) LS.pokeinvest = k; else delete LS.pokeinvest; st.ten = ''; if (st.card) paint(); };
-$('bSet').onclick = () => { $('sPct').value = st.pct; $('sKey').value = LS.pokeinvest || ''; $('sInfo').textContent = LANGS.map(l => getIndex(l) ? `${LANG_LABEL[l]}: ${getIndex(l).sets.length} sets` : '').filter(Boolean).join(' · '); $('set').hidden = false; };
+$('sKey').onchange = async () => {
+  const k = $('sKey').value.trim(), M = $('sKeyOk'); if (k) LS.pokeinvest = k; else delete LS.pokeinvest; st.ten = ''; if (st.card) paint(); if (!k) { M.textContent = ''; return; }
+  M.textContent = 'Comprobando…'; try { await testPsa(k); M.textContent = '✓ Clave correcta. Al escanear verás el precio de venta en PSA 10.'; } catch (e) { M.textContent = e.status === 401 || e.status === 403 ? 'Esa clave no vale. Cópiala entera, empieza por pk_live_.' : 'Guardada, pero ahora no se ha podido comprobar.'; }
+};
+/** Sin clave, la casilla PSA 10 explica cómo activarla en vez de llevar a otra web. */
+$('pPsa').onclick = e => { if (LS.pokeinvest) return; e.preventDefault(); $('bSet').click(); $('sEbay').href = ebay(st.card); $('sEbay').hidden = false; $('sPsa').scrollIntoView(); };
+$('bSet').onclick = () => { $('sEbay').hidden = true; $('sKeyOk').textContent = ''; $('sPct').value = st.pct; $('sKey').value = LS.pokeinvest || ''; $('sInfo').textContent = LANGS.map(l => getIndex(l) ? `${LANG_LABEL[l]}: ${getIndex(l).sets.length} sets` : '').filter(Boolean).join(' · '); $('set').hidden = false; };
 $('sPct').oninput = () => { const v = Math.round(+$('sPct').value); if (v >= 1 && v <= 100) { st.pct = LS.pct = v; if (st.card) paint(); } };
 $('start').onclick = startCamera;
 $('bTorch').onclick = async () => { cam.torch = !cam.torch; try { await tune(); $('bTorch').classList.toggle('on', cam.torch); } catch { cam.torch = false; toast('Linterna no disponible'); } };
@@ -385,6 +403,7 @@ say('Preparando…'); startCamera(); draw();
   const text = initOCR().catch(() => {});                      // el texto solo afina: el visor no espera por él
   try { await Promise.all([...LANGS.map(loadIndex), startEye()]); if (!st.card) say(HINT); document.documentElement.dataset.visor = 'listo'; }
   catch (e) { console.warn(e); say('El visor no ha podido cargarse. Usa «Buscar a mano».'); }
+  const imgs = { dorso: new URL('data/dorso.webp', document.baseURI).href }; for (const l of LANGS) for (const s of getIndex(l)?.sets || []) if (s.i) imgs[l + '/' + s.id] = s.i; eye?.postMessage({ imgs });
   setInterval(send, 25); await text; setTimeout(offline, 1500);
   LANGS.reduce((p, l) => p.then(() => refreshSets(l)).catch(() => {}), Promise.resolve());
 })();

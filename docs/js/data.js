@@ -19,6 +19,8 @@ export async function loadIndex(lang) {
   return index[lang] = arrange(d);
 }
 export const getIndex = lang => index[lang];
+/** Euros por dólar según el BCE, o 0 si no se sabe. */
+export const usdRate = () => fixed.usd || 0;
 
 async function getJSON(u, ms = 12000) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
@@ -96,6 +98,8 @@ export async function fetchPsa(v, key) {
   const g = j?.graded?.find(x => x.grader === 'PSA' && x.grade === '10'), usd = pos(g?.median_usd) || pos(g?.newest_sale?.usd), out = { usd, n: g?.sales || 0, days: g?.window_days || 0, last: g?.basis === 'last', date: g?.newest_sale?.date || '', url: /^https:\/\/www\.pokeinvest\.io\//.test(j?.page_url) ? j.page_url : '', t: Date.now() };
   kvSet(k, out); return out;
 }
+/** Comprueba la clave con una carta conocida (gasta una consulta). */
+export async function testPsa(key) { const r = await fetch('https://www.pokeinvest.io/api/prices/146698', { headers: { 'X-API-Key': key }, signal: AbortSignal.timeout(12000) }); if (!r.ok && r.status !== 404) throw Object.assign(Error('HTTP ' + r.status), { status: r.status }); }
 
 let back;
 /** Cartas japonesas sin imagen propia cuya ilustración es la de esta carta inglesa. */

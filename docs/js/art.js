@@ -50,7 +50,16 @@ function query(I, z, dx, dy, color) {
   for (let i = 0; i < out.length; i++) out[i] *= k; return out;
 }
 
-let bank;
+let bank, simd = null;
+/* Comparar con todo el índice es lo que más tarda: si el navegador puede, se hace en WebAssembly de 16 en 16 valores (tools/dots.wat). */
+const DOTS = 'AGFzbQEAAAABCQFgBX9/f39/AAMCAQAFAwEAAQcMAgFtAgAEZG90cwAACpwBAZkBAgJ7An8DQP0MAAAAAAAAAAAAAAAAAAAAACEFIAAhByADIQgDQCAB/QAEACEGIAUgBv2HASAH/QAEAP26ASAG/YgBIAf9AAQQ/boB/a4B/a4BIQUgAUEQaiEBIAdBIGohByAIQQFrIggNAAsgBCAF/RsAIAX9GwFqIAX9GwIgBf0bA2pqNgIAIARBBGohBCACQQFrIgINAAsL';
+function loadSimd({ n, c, F }) {
+  try {
+    const { m, dots } = new WebAssembly.Instance(new WebAssembly.Module(Uint8Array.from(atob(DOTS), x => x.charCodeAt(0)))).exports, a = 128, b = 368, C = 1024, A = C + n * a, O = A + n * b, end = O + n * 4; m.grow(Math.ceil(end / 65536) - 1);
+    const u = new Int8Array(m.buffer); for (let i = 0; i < n; i++) { u.set(c.subarray(i * NL, i * NL + NL), C + i * a); u.set(F.subarray(i * DIM, i * DIM + DIM), A + i * b); }
+    const q = new Int16Array(m.buffer, 0, 368), o = new Int32Array(m.buffer, O, n); return (v, k, color) => { q.fill(0); for (let i = 0; i < v.length; i++) q[i] = Math.round(v[i] * k); dots(0, color ? A : C, n, color ? 23 : 8, O); return o; };
+  } catch { return null; }
+}
 /** Huella del dorso (EN/ES): se busca y se sigue como una carta más. */
 const BACK = 'NGZnZ4d4d4d4iJiJiJqrd2yVh2qVqWmGylmWqFiGNXmFiHiHiIZ4Z3d2h1mHNWVou83eu7mJZ5NYJHNXVoia3uuHhkpT11maNpNHmbvMzLiIVmqYuGp2eKJGZozN3diIZmu73dqqzNVnJGZ4zMqqmZzM7uu7zNmaJGJGZ4mZiIqqu7zNiaRXNGJGJGNXZ4qrzNu8RXNWmId2ZmVoZ4iJiHiGh1NGmXqVmGyliGqWuViGuVdm';
 /** ids: [[lang, set, num], …] en el mismo orden que las huellas. */
@@ -61,7 +70,7 @@ export function setBank(ids, bytes) {
     let k = local(f, i * DIM, 3, t, 0), q = 0; for (let j = 0, o = i * DIM; j < DIM; j++) q += (F[o + j] = Math.max(-127, Math.min(127, Math.round(t[j] * k * 500)))) ** 2; inv[i] = 1 / (Math.sqrt(q) || 1);
     k = local(luma(f, i * DIM, l), 0, 1, tl, 0); q = 0; for (let j = 0, o = i * NL; j < NL; j++) q += (c[o + j] = Math.max(-127, Math.min(127, Math.round(tl[j] * k * 300)))) ** 2; cinv[i] = 1 / (Math.sqrt(q) || 1);
   }
-  bank = { ids, f, F, inv, c, cinv, n };
+  bank = { ids, f, F, inv, c, cinv, n }; simd = loadSimd(bank);
 }
 const WIDE = [], NEAR = [], IN = [];
 for (const z of [.72, .78, .84, .9, .96, 1.02]) for (const dx of [-.06, 0, .06]) for (const dy of [-.075, -.025, .025, .075]) WIDE.push([z, dx, dy]);
@@ -80,6 +89,7 @@ export function findArt(I, { wide = false, max = 12, deep = wide ? 160 : 40 } = 
   if (!bank) return []; const { n, c, cinv } = bank, best = new Float32Array(n).fill(-1), arg = new Uint8Array(n), pos = wide === 'in' ? IN : wide ? WIDE : NEAR;
   pos.forEach(([z, dx, dy], p) => {
     const q = query(I, z, dx, dy, false);
+    if (simd) { const d = simd(q, 8192), k = 1 / 8192; for (let i = 0; i < n; i++) { const s = d[i] * cinv[i] * k; if (s > best[i]) { best[i] = s; arg[i] = p; } } return; }
     for (let i = 0, o = 0; i < n; i++, o += NL) { let s = 0; for (let k = 0; k < NL; k += 4) s += q[k] * c[o + k] + q[k + 1] * c[o + k + 1] + q[k + 2] * c[o + k + 2] + q[k + 3] * c[o + k + 3]; s *= cinv[i]; if (s > best[i]) { best[i] = s; arg[i] = p; } }
   });
   const cut = Math.max(.12, Float32Array.from(best).sort()[n - Math.min(n, deep)]), cache = new Map(), out = [];   // zona lisa: todas empatan a 0, no hay nada que afinar
@@ -89,6 +99,7 @@ export function findArt(I, { wide = false, max = 12, deep = wide ? 160 : 40 } = 
 /** Cartas con la misma ilustración (reediciones y versión japonesa). */
 export function twins(i, min = .72) {
   const { n, F, inv } = bank, out = [], o = i * DIM;
+  if (simd) { const d = simd(F.subarray(o, o + DIM), 1, true); for (let j = 0; j < n; j++) { const s = d[j] * inv[i] * inv[j]; if (s >= min || j === i) out.push({ i: j, same: s }); } return out.sort((a, b) => b.same - a.same); }
   for (let j = 0, p = 0; j < n; j++, p += DIM) { let s = 0; for (let a = 0; a < DIM; a++) s += F[o + a] * F[p + a]; s *= inv[i] * inv[j]; if (s >= min || j === i) out.push({ i: j, same: s }); }
   return out.sort((a, b) => b.same - a.same);
 }
@@ -100,7 +111,7 @@ export async function loadBank(base, onProgress = () => {}) {
   const n = ids.length, all = new Uint8Array((n + 1) * BYTES); let o = 0; for (const p of parts) { if (o + p.length > n * BYTES) break; all.set(p, o); o += p.length; } if (o !== n * BYTES) throw Error('índice incompleto');
   ids.push(['dorso', '', '']); all.set(Uint8Array.from(atob(BACK), c => c.charCodeAt(0)), o); setBank(ids, all); return n;
 }
-export const idOf = i => bank.ids[i];
+export const idOf = i => bank.ids[i], backId = () => bank.n - 1;
 
 /** ¿Es esta carta? Dibujo coincidente, o parecido global muy alto y muy por delante de cualquier otra (brillos, dibujos oscuros). */
 export const sure = (sim, gap, art) => sim > .62 && art > .8 || sim > .8 && gap > .2 && art > .3;

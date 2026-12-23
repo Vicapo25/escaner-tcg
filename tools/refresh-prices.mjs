@@ -7,4 +7,6 @@ if (!/^\d{4}-\d\d-\d\d$/.test(at)) throw Error('fecha ilegible en la guía: ' + 
 if (at < old.at) { console.log(`la guía (${at}) es anterior a lo guardado (${old.at}): no se toca nada`); process.exit(); }
 const p = {}; let changed = 0; for (const [k, v] of Object.entries(old.p)) { const g = G.get(v[0]) || {}; p[k] = [v[0], n(g.low), n(g.trend), n(g.avg1), n(g.avg7), n(g.avg30)]; if (String(p[k]) !== String(v)) changed++; }
 const has = o => Object.values(o).filter(v => v[1] || v[2]).length, a = has(old.p), b = has(p); if (b < a * .9) throw Error(`la guía parece incompleta: ${b} precios donde había ${a}. No se guarda.`);
-fs.writeFileSync(file, JSON.stringify({ ...old, at, p })); console.log(`guía del ${at}: ${b} precios, ${changed} distintos`);
+// cambio oficial del BCE, para enseñar en euros las ventas en dólares; si falla, vale el último guardado
+const usd = await fetch('https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml', { signal: AbortSignal.timeout(20000) }).then(r => r.text()).then(t => +(1 / +t.match(/currency=['"]USD['"]\s+rate=['"]([\d.]+)/)[1]).toFixed(5)).catch(e => (console.log('sin cambio del BCE:', e.message), old.usd));
+fs.writeFileSync(file, JSON.stringify({ ...old, at, ...(usd > .4 && usd < 2 && { usd }), p })); console.log(`guía del ${at}: ${b} precios, ${changed} distintos`);
