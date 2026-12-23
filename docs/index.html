@@ -21,17 +21,9 @@
 <canvas id="lines" aria-hidden="true"></canvas>
 <div id="tags"></div>
 
-<header id="top">
-  <p id="live"><i></i><b>Escáner</b><span id="count"></span></p>
-  <div class="tools">
-    <button id="bZoom" class="ico" hidden aria-label="Zoom">1×</button>
-    <button id="bTorch" class="ico" hidden aria-label="Linterna"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L5 14h6l-1 8 9-13h-6z"/></svg></button>
-    <button id="bSet" class="ico" aria-label="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
-  </div>
-</header>
+<header id="top"><p id="live"><i></i><span id="count"></span></p></header>
 
 <p id="status" role="status"></p>
-<a id="psa" hidden target="_blank" rel="noopener"></a>
 <button id="start" hidden>Activar cámara</button>
 
 <section id="panel" hidden aria-label="Resultado">
@@ -46,17 +38,21 @@
     <button class="ask" id="bAsk"><span>PIDEN</span><b id="pAsk"></b></button>
   </div>
   <button id="pState" class="nums" aria-expanded="false" aria-label="Estado de la carta. Toca para ver el detalle"><span id="cFront"><small></small><b></b></span><span id="cBack"><small></small><b></b></span><span id="cCenter"><small></small><b></b></span><span id="cFake"><small></small><b></b></span></button>
-  <div id="pMore" hidden><p id="pWear"></p><p id="pCenter"></p><p id="pFake"></p><p id="pAvg"></p></div>
-  <p id="pNote" class="info"></p><p id="pTenNote" class="info"></p>
+  <div id="pMore" hidden><p id="pWear"></p><p id="pCenter"></p><p id="pFake"></p><p id="pTenInfo"></p><p id="pAvg"></p></div>
+  <div class="notes"><p id="pNote" class="info"></p><p id="pTenNote" class="info"></p></div>
 </section>
 <p id="near" role="status" hidden>Desenfocada. Aléjate un poco <button id="bTry">Vale</button></p>
 
 <div id="dock">
+<a id="psa" hidden target="_blank" rel="noopener"></a>
 <button id="vBar" data-v="" hidden><b id="verdict" data-v="" role="status"></b><span id="vSub"></span></button>
-<section id="pad" hidden aria-label="Precio que piden"><div id="keys"></div><div class="row"><button id="bNext">Seguir escaneando</button><button id="bSave">Guardar</button></div></section>
+<section id="pad" hidden aria-label="Precio que piden"><div id="keys"></div><div class="row"><button id="bNext">Siguiente</button><button id="bSave">Guardar</button></div></section>
 <nav id="nav">
-  <button id="bFind">Buscar a mano</button>
-  <button id="bCol">Mi colección</button>
+  <button id="bFind"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><small>Buscar</small></button>
+  <button id="bCol"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="11" height="15" rx="2"/><path d="M9 3h9a2 2 0 0 1 2 2v12"/></svg><small>Colección</small></button>
+  <button id="bZoom" hidden aria-label="Zoom"><b id="zoomX">1×</b><small>Zoom</small></button>
+  <button id="bTorch" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L5 14h6l-1 8 9-13h-6z"/></svg><small>Luz</small></button>
+  <button id="bSet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg><small>Ajustes</small></button>
 </nav>
 </div>
 

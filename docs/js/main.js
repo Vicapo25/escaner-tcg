@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id), LS = localStorage;
 const num2 = n => n.toLocaleString('es-ES', n >= 1000 ? { maximumFractionDigits: 0, useGrouping: 'always' } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur = n => n == null ? '—' : num2(n) + ' €';
 const st = { west: 'en', lg: null, pct: Math.min(100, Math.max(1, +LS.pct || 80)), card: null, vars: [], vi: 0, ask: '', shot: '', busy: false, track: null, res: null, skip: null, pinned: false };
 const video = $('video'), votes = new Votes();
-let track, lastPsa = ''; const VERSION = 18;
+let track, lastPsa = ''; const VERSION = 19;
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
 const say = t => { if ($('status').textContent !== t) $('status').textContent = t; };
 let tt; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2200); };
@@ -40,7 +40,7 @@ async function startCamera() {
     video.srcObject = s; track = s.getVideoTracks()[0]; track.onended = () => { $('start').hidden = document.hidden; }; await video.play(); $('sCam').value = track.getSettings?.().deviceId || '';
     const c = track.getCapabilities?.() || {}; cam.focus = c.focusMode || []; cam.max = c.zoom?.max || 1; cam.torch = false; cam.zoom = cam.max >= 2 && LS.zoom !== '1' ? 2 : 1;   // a 2× la carta llena la pantalla con el móvil el doble de lejos: ahí el objetivo sí enfoca y no hace sombra
     if ((c.width?.max || 0) >= 3840 && (c.height?.max || 0) >= 2160 && Math.max(video.videoWidth, video.videoHeight) < 2560) await track.applyConstraints({ width: { ideal: 3840 }, height: { ideal: 2160 } }).catch(() => {});
-    $('bTorch').hidden = !c.torch; $('bTorch').classList.remove('on'); $('bZoom').hidden = cam.max < 2; $('bZoom').textContent = cam.zoom + '×'; await tune()?.catch(() => {});
+    $('bTorch').hidden = !c.torch; $('bTorch').classList.remove('on'); $('bZoom').hidden = cam.max < 2; $('zoomX').textContent = cam.zoom + '×'; await tune()?.catch(() => {});
   } catch (e) {
     $('start').hidden = false; say(e.name === 'NotAllowedError' ? 'Da permiso a la cámara para escanear.' : 'No se pudo abrir la cámara.');
   }
@@ -245,7 +245,7 @@ function label(t) {
   if (t.back) { if (!t.el) { t.el = el('span', { className: 'tag' }); $('tags').append(t.el); } const r = t.res, txt = r?.ready ? 'Dorso: ' + LEVELS[r.level].toLowerCase() : t.far ? 'Dorso' : 'Mirando el dorso…'; if (t.el.textContent !== txt) t.el.textContent = txt; t.el.classList.toggle('worn', !!r?.ready && r.level > 0); t.el.hidden = !!st.card; t.el.classList.toggle('off', t.miss > 0); return; }
   const c = t.card || t.opts[0], p = priceOf(c), txt = p.s === 'ok' ? (p.v == null ? 'Sin precio' : (t.card || t.opts.length === 1 ? '' : '≈ ') + eur(p.v)) : p.s === 'mal' ? c.name : '…';
   if (!t.el) { t.el = el('button', { className: 'tag', onclick: () => { st.pinned = true; st.skip = null; st.ask = ''; $('pad').hidden = true; dock(); focus(t); } }); $('tags').append(t.el); }
-  if (t.el.textContent !== txt) t.el.textContent = txt; t.el.ariaLabel = `${c.name}, ${txt}`; t.v = p.v ?? 0; const on = st.track === t.id && !!st.card; t.el.classList.toggle('sel', on); t.el.dataset.v = on ? $('verdict').dataset.v : ''; t.el.classList.toggle('off', t.miss > 0); t.el.hidden = on && live.tracks.size === 1 && wide(t) > innerWidth * .62;   // de cerca taparía la carta y el precio ya está arriba
+  if (t.el.textContent !== txt) t.el.textContent = txt; t.el.ariaLabel = `${c.name}, ${txt}`; t.v = p.v ?? 0; const on = st.track === t.id && !!st.card; t.el.classList.toggle('sel', on); t.el.dataset.v = on ? $('verdict').dataset.v : ''; t.el.classList.toggle('off', t.miss > 0); t.el.hidden = on && live.tracks.size === 1;   // el precio ya está arriba: no se repite encima de la carta
 }
 /** Con varias a la vista, destaca la de más valor. */
 function stars() { const l = [...live.tracks.values()], m = Math.max(0, ...l.map(t => t.v || 0)); for (const t of l) t.el?.classList.toggle('best', l.length > 1 && m > 0 && t.v === m); }
@@ -305,15 +305,15 @@ function tighten(t, quad) {
 }
 /** Marcas sobre la carta. Los letreros, solo de lo más importante: el resto ya se ve dibujado. */
 function drawWear(t, q, W, H, a) {
-  const M = homography(q), mid = at(M, .5, .5), used = [], top = $('panel').hidden ? 60 : $('panel').getBoundingClientRect().bottom, low = H - $('dock').offsetHeight - 14; lx.font = '600 12px system-ui,sans-serif'; lx.textBaseline = 'middle';
+  const M = homography(q), mid = at(M, .5, .5), used = [], top = $('panel').hidden ? 60 : $('panel').getBoundingClientRect().bottom, low = H - $('dock').offsetHeight - 14; lx.font = '700 12px system-ui,sans-serif'; lx.textBaseline = 'middle';
   const line = (pts, w, c) => { lx.strokeStyle = c; lx.lineWidth = w; lx.beginPath(); pts.forEach((p, i) => i ? lx.lineTo(...p) : lx.moveTo(...p)); lx.stroke(); }, col = t.res.level > 1 ? '#ff8a3d' : '#ffd54a';
   const runs = []; for (const m of t.res.marks) { const c = m.cells.slice().sort((x, y) => x - y); let r = null; for (const k of c) { if (r && k - r[1] < 2) r[1] = k; else runs.push(r = [k, k]); } }
   for (const [x, y] of runs) { const pts = []; for (let k = x; k <= y; k++) for (const h of k === x ? [-.5, 0, .5] : [0, .5]) { const p = cellAt(k, h); pts.push(at(M, p.x, p.y)); } lx.globalAlpha = .3 * a; line(pts, 13, col); lx.globalAlpha = a; line(pts, 2.5, col); }
   for (const f of t.res.folds) { const pts = creaseLine(f.at).map(p => at(M, ...p)); lx.globalAlpha = .35 * a; line(pts, 10, '#ff4d4f'); lx.globalAlpha = a; line(pts, 3, '#ff4d4f'); }
   const F = t.res.folds, tags = [...F.slice(0, 1).map(f => ({ txt: F.length > 1 ? F.length + ' dobleces' : 'Doblez', c: cellAt(f.cell) })), ...t.res.marks.slice(0, 2).map(m => ({ txt: NAMES[m.part][0].toUpperCase() + NAMES[m.part].slice(1), c: cellAt(m.cells[m.cells.length >> 1]) }))];
   for (const { txt, c } of tags) {
-    const p = at(M, c.x, c.y); if (p[0] < -4 || p[0] > W + 4 || p[1] < top || p[1] > low) continue; const w = lx.measureText(txt).width + 18, x = Math.max(6, Math.min(W - w - 6, p[0] + (mid[0] - p[0]) * .35 - w / 2)); let y = p[1] + (mid[1] - p[1]) * .16; while (used.some(u => Math.abs(u[1] - y) < 28 && x < u[0] + u[2] && u[0] < x + w)) y += 28; if (y > Math.min(low, Math.max(...q.map(p => p[1])) - 8)) continue; used.push([x, y, w]);
-    line([p, [x + w / 2, y]], 1.2, col); lx.fillStyle = 'rgba(11,13,16,.88)'; lx.beginPath(); lx.roundRect ? lx.roundRect(x, y - 12, w, 24, 12) : lx.rect(x, y - 12, w, 24); lx.fill(); lx.fillStyle = '#fff'; lx.fillText(txt, x + 9, y + .5);
+    const p = at(M, c.x, c.y); if (p[0] < -4 || p[0] > W + 4 || p[1] < top || p[1] > low) continue; const w = lx.measureText(txt).width + 8, x = Math.max(6, Math.min(W - w - 6, p[0] + (mid[0] - p[0]) * .35 - w / 2)); let y = p[1] + (mid[1] - p[1]) * .16; while (used.some(u => Math.abs(u[1] - y) < 28 && x < u[0] + u[2] && u[0] < x + w)) y += 28; if (y > Math.min(low, Math.max(...q.map(p => p[1])) - 8)) continue; used.push([x, y, w]);
+    line([p, [x + w / 2, y]], 1.2, col); lx.strokeStyle = 'rgba(0,0,0,.9)'; lx.lineWidth = 3.5; lx.strokeText(txt, x + 4, y + .5); lx.fillStyle = '#fff'; lx.fillText(txt, x + 4, y + .5);
   }
   lx.globalAlpha = 1;
 }
@@ -325,7 +325,7 @@ function draw() {
   for (const t of live.tracks.values()) {
     if (t.n < 2 || !t.quad) continue; const to = here(t.quad, t.at), mx = flow.x - t.was[0], my = flow.y - t.was[1]; t.was = [flow.x, flow.y]; t.draw.forEach((p, i) => { p[0] += mx; p[1] += my; p[0] += (to[i][0] - p[0]) * .5; p[1] += (to[i][1] - p[1]) * .5; });
     const q = t.draw.map(p => [p[0] * W, p[1] * H]); const calm = !t.miss && Math.hypot(mx * W, my * H) < 7; t.fade = Math.max(0, Math.min(1, (t.fade || 0) + (calm ? .12 : -.25))); if (t.res?.level && t.res.ready && t.fade > .05) drawWear(t, q, W, H, t.fade);
-    if (t.el) { const w = t.el.offsetWidth, cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, by = Math.max(...q.map(p => p[1])); t.el.style.transform = `translate(${Math.round(Math.max(4, Math.min(W - w - 4, cx - w / 2)))}px,${Math.round(Math.max(70, Math.min(H - 170, t.back ? by + 10 : by - 40)))}px)`; }
+    if (t.el) { const w = t.el.offsetWidth, cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, by = Math.max(...q.map(p => p[1])); t.el.style.transform = `translate(${Math.round(Math.max(4, Math.min(W - w - 4, cx - w / 2)))}px,${Math.round(Math.max(70, Math.min(H - $('dock').offsetHeight - 40, t.back ? by + 10 : by - 40)))}px)`; }
   }
   requestAnimationFrame(draw);
 }
@@ -363,7 +363,7 @@ const noteUI = () => { const c = st.card; $('pNote').textContent = $('langs').da
 async function show(c, keep) {
   const my = st.card = c; st.vars = []; st.vi = 0; st.fail = false; if (!keep) st.ask = ''; say('');
   st.lg = null; if (!keep) { st.res = null; st.wear = st.cen = st.keep = st.doubt = null; st.front = st.track ? performance.now() : 0; } $('langs').dataset.auto = ''; header();
-  $('pImg').onerror = null;
+  $('pImg').onerror = null; $('panel').classList.toggle('man', !st.track); $('langs').classList.remove('open');
   $('pImg').src = c.img || !st.shot && c.ref ? (c.img || c.ref) + '/low.webp' : st.shot || 'icons/icon-192.png'; $('pImg').onerror = () => { $('pImg').onerror = null; $('pImg').src = st.shot || 'icons/icon-192.png'; };
   $('panel').hidden = false; st.load = true; paint();
   try { const p = await fetchPrice(c); if (st.card?.set + st.card?.num !== my.set + my.num) return; st.vars = p.variants; st.old = p.viejo && p.t; } catch { if (st.card?.set + st.card?.num !== my.set + my.num) return; st.fail = true; }
@@ -378,7 +378,7 @@ const SAYS = { si: 'COMPRAR', no: 'NO COMPRAR', ojo: 'MÍRALA BIEN' };
 /** Los precios largos, en letra algo menor: nunca cortados. */
 const fit = () => { for (const k of ['pLow', 'pTrend', 'pTen', 'pAsk']) $(k).classList.toggle('long', $(k).textContent.length > 7); };
 /** Lo de abajo va en una sola columna: veredicto, teclado y botones. */
-function dock() { const pad = !$('pad').hidden; $('vBar').hidden = !st.card || !pad && !$('verdict').textContent; $('nav').hidden = pad; }
+function dock() { const pad = !$('pad').hidden; $('vBar').hidden = !st.card || !pad && !$('verdict').textContent; $('nav').hidden = pad; $('top').hidden = !!st.card; }
 function paint() {
   const p = price(), a = askN(), has = a > 0, t = p?.trend, V = $('verdict');
   $('pLow').textContent = st.load ? '…' : eur(p?.low); $('pTrend').textContent = st.load ? '…' : eur(t);
@@ -400,22 +400,22 @@ const ebay = c => {
   return 'https://www.ebay.com/sch/i.html?' + new URLSearchParams({ _nkw: [(en || c).name, c.num, c.lang === 'ja' ? 'Japanese' : (en || c).setName, /^(Normal|Holo)?$/.test(v) ? '' : v, '"PSA 10"'].filter(Boolean).join(' '), LH_Sold: 1, LH_Complete: 1 });
 };
 function psa10() {
-  const c = st.card, v = st.vars[st.vi], B = $('pTen'), N = $('pTenNote'), k = `${c.key}|${st.vi}|${LS.pokeinvest || ''}`, link = (t = '', b = '—') => { B.textContent = b; B.className = b === '—' ? '' : 'link'; N.textContent = t; $('pPsa').href = ebay(c); };
-  if (st.load || st.res) { st.ten = ''; clearTimeout(st.tenT); B.className = ''; B.textContent = '…'; N.textContent = ''; $('pPsa').href = ebay(c); return; }
+  const c = st.card, v = st.vars[st.vi], B = $('pTen'), N = $('pTenNote'), k = `${c.key}|${st.vi}|${LS.pokeinvest || ''}`, I = $('pTenInfo'), link = (t = '', b = '—') => { I.textContent = ''; B.textContent = b; B.className = b === '—' ? '' : 'link'; N.textContent = t; $('pPsa').href = ebay(c); };
+  if (st.load || st.res) { st.ten = ''; clearTimeout(st.tenT); B.className = ''; B.textContent = '…'; N.textContent = I.textContent = ''; $('pPsa').href = ebay(c); return; }
   if (st.ten === k) return; st.ten = k; clearTimeout(st.tenT); if (!LS.pokeinvest) return link('', 'Activar'); link(); if (!v?.tcg) return;
   B.className = ''; B.textContent = '…';
   st.tenT = setTimeout(async () => {                             // espera a que la carta se quede quieta: cada consulta cuenta
     let r, bad; try { r = await fetchPsa(v, LS.pokeinvest); } catch (e) { bad = e.status === 401 ? 'PSA 10: clave no válida, revísala en Ajustes' : e.status === 429 ? 'PSA 10: consultas del mes agotadas' : 'PSA 10: fuente no disponible ahora'; }
     if (st.ten !== k) return; if (bad) return link(bad);
     $('pPsa').href = r.url || ebay(c); const e = usdRate(); B.textContent = r.usd ? e ? eur(r.usd * e) : num2(r.usd) + ' $' : '—';
-    fit(); N.replaceChildren(r.usd ? `PSA 10${c.lang === 'es' ? ' en inglés' : ''}: ${r.last ? 'última venta' + (r.date ? ' ' + new Date(r.date).toLocaleDateString('es-ES') : '') : `mediana de ${r.n} ventas, ${r.days} d`} · ` : 'PSA 10: sin ventas registradas · ', el('a', { href: 'https://www.pokeinvest.io', target: '_blank', rel: 'noopener', textContent: 'Prices by PokeInvest' }));
+    fit(); I.textContent = r.usd ? `PSA 10${c.lang === 'es' ? ' en inglés' : ''}: ${r.last ? 'última venta' + (r.date ? ' ' + new Date(r.date).toLocaleDateString('es-ES') : '') : `mediana de ${r.n} ventas en ${r.days} días`}.` : 'PSA 10: sin ventas registradas.'; N.replaceChildren(el('a', { href: 'https://www.pokeinvest.io', target: '_blank', rel: 'noopener', textContent: 'Prices by PokeInvest' }));
   }, 700);
 }
 function hide(auto) {
   const t = live.tracks.get(st.track); if (auto !== true && t?.opts.length) st.skip = { k: t.opts[0].key, t: performance.now() }; else if (st.skip) st.skip.t = performance.now();
   st.card = null; st.lg = st.res = st.track = null; st.pinned = false; st.ask = ''; votes.clear(); $('panel').hidden = $('pad').hidden = true; $('verdict').textContent = ''; dock(); $('psa').hidden = true; hint(); say(HINT);
 }
-for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫']) $('keys').append(el('button', { textContent: k, ariaLabel: k === '⌫' ? 'Borrar' : k, onclick: () => {
+for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', ',', '⌫']) $('keys').append(el('button', { textContent: k, ariaLabel: k === '⌫' ? 'Borrar' : k, onclick: () => {
   if (k === '⌫') st.ask = st.ask.slice(0, -1); else if (k === ',') { if (!st.ask.includes(',')) st.ask = (st.ask || '0') + ','; } else if (/,\d\d$/.test(st.ask) || st.ask.replace(/,.*/, '').length >= 6 && !st.ask.includes(',')) return; else st.ask = st.ask === '0' ? k : st.ask + k;
   paint();
 } }));
@@ -433,8 +433,9 @@ $('bSave').onclick = async () => {
 
 /* ---------- idioma ---------- */
 const langUI = l => document.querySelectorAll('#langs button').forEach(b => { b.classList.toggle('on', b.dataset.l === l); b.setAttribute('aria-pressed', b.dataset.l === l); });
-$('langs').onclick = async e => {                              // corrección a mano
-  const l = e.target.dataset.l, c = st.card; if (!l || !c) return; st.lg = st.res = null; $('langs').dataset.auto = 'ok'; header(); paint(); if (l === c.lang) return;
+let langT;
+$('langs').onclick = async e => {                              // corrección a mano: se ve solo el idioma puesto y al tocarlo salen los tres
+  const l = e.target.dataset.l, c = st.card, G = $('langs'), open = G.classList.contains('open'); if (!l || !c) return; clearTimeout(langT); G.classList.toggle('open', !open); if (!open) { langT = setTimeout(() => G.classList.remove('open'), 5000); return; } st.lg = st.res = null; $('langs').dataset.auto = 'ok'; header(); paint(); if (l === c.lang) return;
   if (l !== 'ja' && c.lang !== 'ja') { if (!swapLang(l)) toast(`No hay ${numLabel(c)} en ${LANG_LABEL[l]}`); return; }
   const list = (getIndex(l)?.by.get(c.official) || []).filter(s => s.m.has(normNum(c.num))).map(s => cardRef(l, s, s.m.get(normNum(c.num))));
   list.length ? choose(list) : toast(`No hay ${numLabel(c)} en ${LANG_LABEL[l]}`);
@@ -467,7 +468,7 @@ $('bSet').onclick = () => { $('sEbay').hidden = true; $('sKeyOk').textContent = 
 $('sPct').oninput = () => { const v = Math.round(+$('sPct').value); if (v >= 1 && v <= 100) { st.pct = LS.pct = v; if (st.card) paint(); } };
 $('start').onclick = startCamera;
 $('bTorch').onclick = async () => { cam.torch = !cam.torch; try { await tune(); $('bTorch').classList.toggle('on', cam.torch); } catch { cam.torch = false; toast('Linterna no disponible'); } };
-$('bZoom').onclick = async () => { cam.zoom = cam.zoom === 1 ? 2 : 1; try { await tune(); LS.zoom = cam.zoom; $('bZoom').textContent = cam.zoom + '×'; } catch { toast('Zoom no disponible'); } };
+$('bZoom').onclick = async () => { cam.zoom = cam.zoom === 1 ? 2 : 1; try { await tune(); LS.zoom = cam.zoom; $('zoomX').textContent = cam.zoom + '×'; } catch { toast('Zoom no disponible'); } };
 
 /* ---------- colección ---------- */
 let colFil = '';
