@@ -20,7 +20,7 @@ function identify(F, q, wide, hole, tries = failed(q)?.n || 0) {
     const tw = new Set(twins(l[0].i).map(t => t.i)), rival = l.find(x => !tw.has(x.i)), r = { ...l[0], gap: l[0].sim - (rival?.sim ?? 0), quad: refine(o, l[0]), list: l, I, from: o };
     all.push(r); if (!best || r.sim > best.sim) best = r; if (k === 0 && r.sim > OK + .1) break;
   }
-  const art = artSim(best.I, best); best.good = sure(best.sim, best.gap, art) || hole && best.sim > .57 && best.gap > .1 && art > .88;   // entre cartas ya vistas basta con que el dibujo coincida, aunque un brillo tape el resto
+  const art = artSim(best.I, best); best.good = hole ? best.sim > .7 && sure(best.sim, best.gap, art) || best.sim > .57 && best.gap > .1 && art > .88 : sure(best.sim, best.gap, art);   // entre cartas ya vistas basta con que el dibujo coincida, aunque un brillo tape el resto
   // dos dibujos casi iguales: se aceptan ambos como candidatos y lo decide el texto
   best.also = best.good && best.gap <= GAP ? best.list.filter(x => best.sim - x.sim <= GAP && artSim(best.I, x) > ART) : []; if (best.good && best.gap <= GAP && (best.also.length < 2 || best.sim < .75)) best.good = false;
   // primero las 4 más parecidas; si insiste, más. A las formas pequeñas, solo cuando se resisten y con pocas candidatas

@@ -6,9 +6,22 @@ export function unpack(buf) {
   const net = l => l.map(o => { const [kh, kw, i, c] = o.k, w = new Float32Array(kh * kw * i * c); for (let j = 0; j < w.length; j++) w[j] = q[at++] * o.s[j % c]; return { ...o, w, b: Float32Array.from(o.b) }; });
   return { det: net(h.det), rec: net(h.rec) };
 }
+/* Casi todo el tiempo se va en las convoluciones: si el navegador puede, se hacen en WebAssembly de 4 en 4 canales (tools/conv.wat). Así caben las nueve cartas de una página en cada mirada. */
+const CONV = 'AGFzbQEAAAABFgFgEn9/f39/f39/f39/f39/f39/fwADAgEABQMBAAEHDAIBbQIABGNvbnYAAArBAwG+AwQLfwF9AXsDfyAJQQJ0ISAgA0ECdCEhA0BBACETA0AgBiAFICD8CgAAIAYgIGohHEEAIRQDQCASIApsIAxrIBQgC2xqIRYgFiABSQRAQQAhFQNAIBMgCmwgDWsgFSALbGohFyAXIAJJBEAgACAWIAJsIBdqICFsaiEYIBQgCGwgFWohHyAQBEAgBCAfICBsaiEaIAYhGwNAIBsgG/0ABAAgGP0ABAAgGv0ABAD95gH95AH9CwQAIBhBEGohGCAaQRBqIRogG0EQaiIbIBxJDQALBSAEIB8gA2wgIGxqIRogGCAhaiEZA0AgGCoCACEdIB1DAAAAAFsEQCAaICBqIRoFIB39EyEeIAYhGwNAIBsgG/0ABAAgHiAa/QAEAP3mAf3kAf0LBAAgGkEQaiEaIBtBEGoiGyAcSQ0ACwsgGEEEaiIYIBlJDQALCwsgFUEBaiIVIAhJDQALCyAUQQFqIhQgB0kNAAsgEQRAIAYhGwNAIBsgG/0ABAD9DAAAAAAAAAAAAAAAAAAAAAD96QH9CwQAIBtBEGoiGyAcSQ0ACwsgHCEGIBNBAWoiEyAPSQ0ACyASQQFqIhIgDkkNAAsL';
+let fast; const HOLD = new Map();
+function wasm() {
+  if (fast !== undefined) return fast; try { const { m, conv } = new WebAssembly.Instance(new WebAssembly.Module(Uint8Array.from(atob(CONV), x => x.charCodeAt(0)))).exports; fast = { m, conv, top: 16 }; } catch { fast = null; } return fast;   // los pesos se quedan dentro; detrás, sitio para la entrada y la salida
+}
+function conv4({ d, h, w, c }, L, relu, H, W) {
+  const M = wasm(), O = L.k[3]; if (!M || O % 4 || L.dw && c !== O) return null; const room = n => { const lack = n - M.m.buffer.byteLength; if (lack > 0) M.m.grow(Math.ceil(lack / 65536)); };
+  let at = HOLD.get(L); if (!at) { at = [M.top, M.top + L.w.byteLength]; M.top = at[1] + L.b.byteLength + 15 & ~15; room(M.top); new Float32Array(M.m.buffer, at[0], L.w.length).set(L.w); new Float32Array(M.m.buffer, at[1], L.b.length).set(L.b); HOLD.set(L, at); }
+  const i = M.top, o = i + d.byteLength + 15 & ~15, n = H * W * O; room(o + n * 4); new Float32Array(M.m.buffer, i, d.length).set(d); const [pt, , pl] = L.p; M.conv(i, h, w, c, at[0], at[1], o, L.k[0], L.k[1], O, L.st || 1, L.di || 1, pt, pl, H, W, L.dw ? 1 : 0, relu ? 1 : 0);
+  return { d: new Float32Array(M.m.buffer, o, n).slice(), h: H, w: W, c: O };
+}
 /** Convolución normal o por canal (`dw`), con ReLU opcional. Los ceros se saltan: tras una ReLU son la mitad. */
 function conv({ d, h, w, c }, L, relu = true) {
-  const [kh, kw, , O] = L.k, s = L.st || 1, D = L.di || 1, [pt, pb, pl, pr] = L.p, H = ((h + pt + pb - (kh - 1) * D - 1) / s | 0) + 1, W = ((w + pl + pr - (kw - 1) * D - 1) / s | 0) + 1, out = new Float32Array(H * W * O), a = new Float32Array(O), K = L.w, B = L.b;
+  const [kh, kw, , O] = L.k, s = L.st || 1, D = L.di || 1, [pt, pb, pl, pr] = L.p, H = ((h + pt + pb - (kh - 1) * D - 1) / s | 0) + 1, W = ((w + pl + pr - (kw - 1) * D - 1) / s | 0) + 1, quick = conv4({ d, h, w, c }, L, relu, H, W); if (quick) return quick;
+  const out = new Float32Array(H * W * O), a = new Float32Array(O), K = L.w, B = L.b;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     a.set(B);
     for (let j = 0; j < kh; j++) { const yy = y * s - pt + j * D; if (yy < 0 || yy >= h) continue;
@@ -50,19 +63,30 @@ export function value(t) {
 }
 /** Zona de la carta que tapa la pegatina, en partes de la carta: el papel sobresale alrededor de las cifras. */
 const place = b => { const m = (b.y1 - b.y0) * .8, w = TW * FILL, h = w * 88 / 63, X = x => (x - TW / 2) / w + .5, Y = y => (y - TH / 2) / h + .5; return [X(b.x0 - m), Y(b.y0 - m), X(b.x1 + m), Y(b.y1 + m)]; };
+/* La misma etiqueta con más y menos aire alrededor: gana lo que más se repite. */
+const CROPS = [[1.1, 1.2], [1.25, 1.35], [1.45, 1.5], [1.7, 1.5], [1.35, 1.25]];
+/** ¿`a` es `b` con alguna cifra comida («2,00€» de «20,00€»)? Es el fallo típico de la lectura; añadir cifras que no están, casi nunca. */
+const eaten = (a, b) => { a = a.replace('€', ''); b = b.replace('€', ''); if (a.length >= b.length) return false; let i = 0; for (const c of b) if (c === a[i]) i++; return i === a.length; };
 /** { v, t, p, q, boxes }: precio leído y su seguridad (sin `v` si no se lee ninguno) y zonas tapadas. */
 export function price(N, rgba, lim) {
   let best = null; const m = (b, k) => (b[k + 0] + b[k + 2]) / 2, all = find(N, rgba).filter(b => { if (lim == null) return true; const z = place(b), x = m(z, 0), y = m(z, 1); return x > -lim && x < 1 + lim && y > -lim && y < 1 + lim; });   // con más cartas a la vista, la etiqueta de la de al lado no cuenta
-  for (const b of all) { const l = [read(N, rgba, b, 1.25, 1.35), read(N, rgba, b, 1.45, 1.5)], [a, c] = l; for (const r of l) r.v = value(r.t); const r = a.v !== null && a.v === c.v ? { ...a, p: Math.max(a.p, c.p), two: true } : (a.v !== null && a.p >= c.p) || c.v === null ? a : c; if (r.v === null) continue; const q = b.s * r.p * (r.two ? 1 : .6); if (!best || q > best.q) best = { v: r.v, t: r.t, p: r.p, s: b.s, q, two: !!r.two, box: b }; } return { ...best, boxes: all.filter(b => b.s > .5).map(place) };
+  for (const b of all) {
+    const G = new Map(); for (const [x, y] of CROPS) { const r = read(N, rgba, b, x, y), v = value(r.t); if (v === null) continue; const g = G.get(v) || { v, t: r.t, p: 0, w: 0, n: 0 }; if (r.p > g.p) { g.p = r.p; g.t = r.t; } g.w += r.p; g.n++; G.set(v, g); }
+    const l = [...G.values()].sort((x, y) => y.w - x.w); let r = l[0]; if (!r) continue; r = l.find(x => x.w > r.w * .5 && eaten(r.t, x.t)) || r;
+    const two = r.n > 2, q = b.s * r.p * (two ? 1 : .6); if (!best || q > best.q) best = { v: r.v, t: r.t, p: r.p, s: b.s, q, two, box: b };
+  } return { ...best, boxes: all.filter(b => b.s > .5).map(place) };
 }
 /** Se descarta solo lo muy dudoso: lo que decide es que se repita. «650» sobre una carta que ronda los 13 € es 6,50: la coma no se ha visto. */
 export function sense(r, trend) {
   if (!(r?.q > .15)) return null; if (r.v >= 100 && trend && !r.t.includes(',') && r.v > trend * 12 && r.v / 100 > trend / 12) return { ...r, v: r.v / 100 }; return r;
 }
 /** Varias miradas de acuerdo: { v, sure }, o null si aún no lo está. Un precio disparatado para esa carta necesita más. */
-export function agree(V) {
-  const sum = new Map(); let all = 0; for (const r of V) if (r) { const o = sum.get(r.v) || { v: r.v, n: 0, q: 0, p: 0, two: 0, e: 0 }; o.n++; o.e += r.t.includes('€'); o.q += r.q; o.p += r.p; o.two += r.two; sum.set(r.v, o); all += r.q; }
-  const o = [...sum.values()].sort((a, b) => b.q - a.q)[0]; if (!o) return null; const one = sum.size === 1 && o.e >= o.n - 1, quick = one && o.n > 1 && o.two > 1 && o.e > 1 && o.q > 1;   // todas dicen lo mismo y con su «€»: no hace falta esperar más
+export function agree(V, trend) {
+  const sum = new Map(); let all = 0; for (const r of V) if (r) { const o = sum.get(r.v) || { v: r.v, t: r.t, n: 0, q: 0, p: 0, two: 0, e: 0 }; if (r.t.length > o.t.length) o.t = r.t; o.n++; o.e += r.t.includes('€'); o.q += r.q; o.p += r.p; o.two += r.two; sum.set(r.v, o); all += r.q; }
+  const l = [...sum.values()].sort((a, b) => b.q - a.q); let o = l[0]; if (!o) return null; o = l.find(x => x.n > 1 && x.q > o.q * .4 && eaten(o.t, x.t)) || o;
+  for (const x of l) if (x !== o && eaten(x.t, o.t)) all -= x.q * .7;                                       // las que se comen una cifra no la contradicen del todo
+  const one = sum.size === 1 && o.e >= o.n - 1, quick = one && o.n > 1 && o.two > 1 && o.e > 1 && o.q > 1;   // todas dicen lo mismo y con su «€»: no hace falta esperar más
   if (!quick && (o.n < 3 || o.q < all * .6 || o.q < 1.5 && !(o.n > 3 && o.q > .9 && o.n > V.length * .6 && o.two > 1))) return null;
-  return { v: o.v, sure: one && o.n > 3 && o.two > 2 || o.n > 2 && o.p / o.n > .8 && o.two > o.n * .6 && o.q > all * .8 };
+  if (trend && o.v < trend * .2) return { v: o.v, sure: false };                                            // regalada: antes una cifra comida que una ganga, que lo mire la persona
+  return { v: o.v, sure: one && o.n > 3 && o.two > 2 || o.n > 2 && o.p / o.n > .8 && o.two > o.n * .6 && o.q > all * .8 || o.n > 4 && o.two > 3 && o.q > all * .85 };
 }
