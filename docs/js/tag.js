@@ -51,8 +51,9 @@ export function value(t) {
 /** Zona de la carta que tapa la pegatina, en partes de la carta: el papel sobresale alrededor de las cifras. */
 const place = b => { const m = (b.y1 - b.y0) * .8, w = TW * FILL, h = w * 88 / 63, X = x => (x - TW / 2) / w + .5, Y = y => (y - TH / 2) / h + .5; return [X(b.x0 - m), Y(b.y0 - m), X(b.x1 + m), Y(b.y1 + m)]; };
 /** { v, t, p, q, boxes }: precio leído y su seguridad (sin `v` si no se lee ninguno) y zonas tapadas. */
-export function price(N, rgba) {
-  let best = null; const all = find(N, rgba); for (const b of all) { const l = [read(N, rgba, b, 1.25, 1.35), read(N, rgba, b, 1.45, 1.5)], [a, c] = l; for (const r of l) r.v = value(r.t); const r = a.v !== null && a.v === c.v ? { ...a, p: Math.max(a.p, c.p), two: true } : (a.v !== null && a.p >= c.p) || c.v === null ? a : c; if (r.v === null) continue; const q = b.s * r.p * (r.two ? 1 : .6); if (!best || q > best.q) best = { v: r.v, t: r.t, p: r.p, s: b.s, q, two: !!r.two, box: b }; } return { ...best, boxes: all.filter(b => b.s > .5).map(place) };
+export function price(N, rgba, lim) {
+  let best = null; const m = (b, k) => (b[k + 0] + b[k + 2]) / 2, all = find(N, rgba).filter(b => { if (lim == null) return true; const z = place(b), x = m(z, 0), y = m(z, 1); return x > -lim && x < 1 + lim && y > -lim && y < 1 + lim; });   // con más cartas a la vista, la etiqueta de la de al lado no cuenta
+  for (const b of all) { const l = [read(N, rgba, b, 1.25, 1.35), read(N, rgba, b, 1.45, 1.5)], [a, c] = l; for (const r of l) r.v = value(r.t); const r = a.v !== null && a.v === c.v ? { ...a, p: Math.max(a.p, c.p), two: true } : (a.v !== null && a.p >= c.p) || c.v === null ? a : c; if (r.v === null) continue; const q = b.s * r.p * (r.two ? 1 : .6); if (!best || q > best.q) best = { v: r.v, t: r.t, p: r.p, s: b.s, q, two: !!r.two, box: b }; } return { ...best, boxes: all.filter(b => b.s > .5).map(place) };
 }
 /** Se descarta solo lo muy dudoso: lo que decide es que se repita. «650» sobre una carta que ronda los 13 € es 6,50: la coma no se ha visto. */
 export function sense(r, trend) {
@@ -60,6 +61,8 @@ export function sense(r, trend) {
 }
 /** Varias miradas de acuerdo: { v, sure }, o null si aún no lo está. Un precio disparatado para esa carta necesita más. */
 export function agree(V) {
-  const sum = new Map(); let all = 0; for (const r of V) if (r) { const o = sum.get(r.v) || { v: r.v, n: 0, q: 0, p: 0, two: 0 }; o.n++; o.q += r.q; o.p += r.p; o.two += r.two; sum.set(r.v, o); all += r.q; }
-  const o = [...sum.values()].sort((a, b) => b.q - a.q)[0]; return !o || o.n < 3 || o.q < all * .6 || o.q < 1.5 && !(o.n > 3 && o.q > .9 && o.n > V.length * .6 && o.two > 1) ? null : { v: o.v, sure: o.p / o.n > .8 && o.two > o.n * .6 && o.q > all * .8 };
+  const sum = new Map(); let all = 0; for (const r of V) if (r) { const o = sum.get(r.v) || { v: r.v, n: 0, q: 0, p: 0, two: 0, e: 0 }; o.n++; o.e += r.t.includes('€'); o.q += r.q; o.p += r.p; o.two += r.two; sum.set(r.v, o); all += r.q; }
+  const o = [...sum.values()].sort((a, b) => b.q - a.q)[0]; if (!o) return null; const one = sum.size === 1 && o.e >= o.n - 1, quick = one && o.n > 1 && o.two > 1 && o.e > 1 && o.q > 1;   // todas dicen lo mismo y con su «€»: no hace falta esperar más
+  if (!quick && (o.n < 3 || o.q < all * .6 || o.q < 1.5 && !(o.n > 3 && o.q > .9 && o.n > V.length * .6 && o.two > 1))) return null;
+  return { v: o.v, sure: one && o.n > 3 && o.two > 2 || o.n > 2 && o.p / o.n > .8 && o.two > o.n * .6 && o.q > all * .8 };
 }

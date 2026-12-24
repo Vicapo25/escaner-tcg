@@ -85,12 +85,16 @@ function correct(ref, vars) {
   if (ref.lang === 'ja') return vars; const k = ref.set + '/' + ref.num, f = fixed.p[k]; if (fixed.no.has(k)) return vars.map(v => ({ ...v, price: null })); if (!f) return vars;
   const [idProduct, low, trend, avg1, avg7, avg30] = f.map(pos); return [{ label: 'Normal', tcg: null, ...vars.find(v => !v.rev), price: { low, trend, avg1, avg7, avg30, at: fixed.at, idProduct, fijo: fixed.at } }];
 }
-/** Precio del día; si no hay red usa el último guardado y lo marca como `viejo`. */
-export async function fetchPrice(ref) {
-  const k = 'precio2-' + ref.key, saved = await kvGet(k);
+/** Precio del día; si no hay red usa el último guardado y lo marca como `viejo`. EN y ES comparten ficha y precio: se guarda uno solo, para que la carta no valga dos cosas a la vez. */
+const asking = new Map(), same = ref => 'precio3-' + (ref.lang === 'ja' ? ref.key : `${ref.set}|${ref.num}`), day = v => v?.find(x => x.price?.at)?.price.at || '';
+export function fetchPrice(ref) { const k = same(ref); if (!asking.has(k)) asking.set(k, getPrice(ref, k).finally(() => asking.delete(k))); return asking.get(k); }
+async function getPrice(ref, k) {
+  const saved = await kvGet(k);
   if (saved && Date.now() - saved.t < 36e5) return { variants: saved.v, t: saved.t };
   try {
-    const c = await getJSON(`${API}/${ref.src || ref.lang}/cards/${encodeURIComponent(ref.set)}-${encodeURIComponent(ref.num)}`, 9000), v = correct(ref, variantsOf(c)), t = Date.now();
+    const lang = ref.src || ref.lang, ask = (l, ms) => getJSON(`${API}/${l}/cards/${encodeURIComponent(ref.set)}-${encodeURIComponent(ref.num)}`, ms), at = c => c?.pricing?.cardmarket?.updated || ''; let c = await ask(lang, 9000);
+    if (lang !== 'ja' && at(c) && Date.now() - Date.parse(at(c)) > 432e5) { const o = await ask(lang === 'en' ? 'es' : 'en', 4000).catch(() => null); if (at(o) > at(c)) c = o; }   // copia de más de 12 h: la ficha en el otro idioma trae el mismo precio y puede ser la de hoy
+    const n = correct(ref, variantsOf(c)), t = Date.now(), v = saved && day(saved.v) > day(n) ? saved.v : n;   // TCGdex contesta a veces con la copia de ayer: nunca se vuelve atrás
     kvSet(k, { v, t }); return { variants: v, t };
   } catch (e) { if (saved) return { variants: saved.v, t: saved.t, viejo: true }; if (fixed.p[ref.set + '/' + ref.num] && ref.lang !== 'ja') return { variants: correct(ref, []), t: Date.now() }; throw e; }
 }

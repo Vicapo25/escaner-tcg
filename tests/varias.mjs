@@ -1,0 +1,26 @@
+// Seis cartas a la vez, tres con el precio pegado: veredicto sobre cada una sin acercarse. node tests/varias.mjs <carpeta> [url|-]
+import { chromium, serve, ROOT } from './lib.mjs'; import { execFileSync } from 'child_process'; import fs from 'fs';
+const [dir, base] = process.argv.slice(2), W = 1080, H = 1920, f = `${dir}/varias.y4m`; fs.mkdirSync(dir, { recursive: true }); let bad = 0; const ok = (n, c, x = '') => { if (!c) bad++; console.log(c ? 'OK  ' : 'FALLA', n, x); };
+const C = [['sv05', '166', ''], ['sv10.5b', '099', '3 €'], ['sv03.5', '179', '10 €'], ['me02', '097', '12 €'], ['sv10.5w', '101', ''], ['sv05', '163', '']], files = [];
+for (const [s, n] of C) { const o = `${dir}/${s}-${n}.webp`; if (!fs.existsSync(o)) { const j = await (await fetch(`https://api.tcgdex.net/v2/en/cards/${s}-${n}`)).json(); fs.writeFileSync(o, Buffer.from(await (await fetch(j.image + '/high.webp')).arrayBuffer())); } files.push(o); }
+execFileSync('python3', ['-I', '-c', `
+import sys,math,subprocess
+from PIL import Image,ImageDraw,ImageFilter,ImageFont
+F=subprocess.run("fc-list | grep 'DejaVuSans-Bold.ttf' | cut -d: -f1 | head -1",shell=True,capture_output=True,text=True).stdout.strip();B=Image.new('RGB',(${W},${H}),(40,42,46));w=440;h=int(w*88/63);w2,h2=int(w*1),h
+for i in range(6):
+    f,t=sys.argv[2+i*2],sys.argv[3+i*2];c=Image.open(f).convert('RGB').resize((w,h),Image.LANCZOS)
+    k=Image.new('L',(w,h),0);ImageDraw.Draw(k).rounded_rectangle((0,0,w-1,h-1),radius=w*.049,fill=255);s=.72;c=c.resize((int(w*s),int(h*s)),Image.LANCZOS);k=k.resize(c.size,Image.LANCZOS);x=170+(i%2)*400;y=300+(i//2)*470;B.paste(c,(x,y),k)
+for i in range(6):
+    t=sys.argv[3+i*2];x=170+(i%2)*400;y=300+(i//2)*470
+    if t:
+        n=Image.new('RGB',(360,190),'#ffffff');ImageDraw.Draw(n).text((180,95),t,font=ImageFont.truetype(F,110),anchor='mm',fill=(35,45,140));n=n.resize((120,63),Image.LANCZOS).convert('RGBA').rotate(5,expand=True,resample=Image.BICUBIC);B.paste(n,(x-12,y+120),n)
+p=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s','${W}x${H}','-r','10','-i','-','-pix_fmt','yuv420p',sys.argv[1]],stdin=subprocess.PIPE)
+for i in range(20): p.stdin.write(B.transform(B.size,Image.AFFINE,(1,0,5*math.sin(i*math.pi/10),0,1,4*math.cos(i*math.pi/10)),Image.BICUBIC).filter(ImageFilter.GaussianBlur(.9)).tobytes())
+p.stdin.close();p.wait()`, f, ...C.flatMap((c, i) => [files[i], c[2]])]);
+const { s, port } = await serve({ '/': ROOT + '/docs' }), b = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost' } : undefined, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=' + f] });
+const c = await b.newContext({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, permissions: ['camera'], serviceWorkers: 'block' }); await c.addInitScript(([W, H]) => { const g = MediaDevices.prototype.getUserMedia; MediaDevices.prototype.getUserMedia = function () { return g.call(this, { video: { width: W, height: H } }); }; }, [W, H]);
+const p = await c.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message)); await p.goto(base && base !== '-' ? base : `http://localhost:${port}/`); await p.waitForFunction(() => document.documentElement.dataset.visor === 'listo', null, { timeout: 40000 }); const t0 = Date.now(), L = () => p.evaluate(() => [...document.querySelectorAll('.tag')].map(e => e.ariaLabel));
+await p.waitForFunction(() => document.querySelectorAll('.tag b').length > 2 && document.querySelectorAll('.tag b[data-v=si],.tag b[data-v=no]').length > 1, null, { timeout: 40000 }).catch(() => {}); const t = Date.now() - t0; await p.waitForTimeout(5000); const l = await L(), has = n => l.find(x => x.startsWith(n)) || '';
+ok('barata: verde sin acercarse', /piden 3 €, comprar$/.test(has('Larvesta')), has('Larvesta') + ` ${(t / 1000).toFixed(1)} s`); ok('cara: roja sin acercarse', /piden 12 €, no comprar$/.test(has('Dewgong')), has('Dewgong')); ok('las que no llevan etiqueta no cambian', l.length > 4 && !l.some(x => /^(Sawsbuck|Litwick|Shiftry).*piden/.test(x)), l.join(' | ')); ok('sin color si la japonesa lo cambia', /piden 10 €$/.test(has('Mr. Mime')), has('Mr. Mime')); await p.screenshot({ path: `${dir}/varias.png` });
+await p.locator('.tag', { hasText: 'piden 3' }).evaluate(e => e.click()); await p.waitForFunction(() => document.getElementById('verdict').dataset.v, null, { timeout: 8000 }).catch(() => {}); const T = id => p.textContent('#' + id); await p.waitForTimeout(1500); ok('al abrirla ya trae el precio', (await T('pName')) === 'Larvesta' && (await T('pAsk')).trim() === '3 €' && (await T('verdict')) === 'COMPRAR', `${await T('pName')} ${await T('pAsk')} ${await T('verdict')}`); await p.screenshot({ path: `${dir}/varias-abierta.png` });
+await p.waitForTimeout(3000); const z = await L(); ok('abrir una no reparte su precio a las demás', !z.some(x => /^(Sawsbuck|Litwick|Shiftry).*piden/.test(x)) && !z.some(x => x.startsWith('Dewgong') && /piden/.test(x) && !/piden 12 €/.test(x)), z.join(' | ')); ok('sin errores', !errs.length, errs.join(';')); await b.close(); s.close(); fs.rmSync(f, { force: true }); console.log(bad ? bad + ' fallos' : 'todo bien'); process.exit(bad ? 1 : 0);
