@@ -75,7 +75,7 @@
 </section>
 
 <section id="set" class="sheet" hidden aria-label="Ajustes">
-  <div class="bar"><h2>Ajustes</h2><button class="ico close" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="bar"><h2>Ajustes <small id="sVer"></small></h2><button class="ico close" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <label class="opt">Comprar si piden como máximo el <span><input id="sPct" type="number" inputmode="numeric" min="1" max="100" step="1"> %</span></label>
   <p class="hint">De la tendencia de Cardmarket, que es lo que sale en VALE. DESDE, el más barato a la venta, está al tocar ESTADO. Si la carta sale con desgaste claro o fuerte, nunca dice COMPRAR: por encima de DESDE es NO COMPRAR y por debajo, MÍRALA BIEN.</p>
   <div id="sPsa"><h3>Precio de venta en PSA 10</h3>
@@ -84,10 +84,11 @@
   <label class="opt">Clave <input id="sKey" class="key" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="pk_live_…"></label>
   <p class="hint" id="sKeyOk" role="status"></p>
   <p class="hint">Se guarda solo en este móvil. Da 1.000 consultas al mes. <a id="sEbay" hidden target="_blank" rel="noopener">Ver las vendidas de esta carta en eBay</a></p></div>
+  <details><summary>Cómo funcionan centrado, desgaste, etiquetas y falsas</summary>
   <p class="hint">Centrado: compara el dibujo con la imagen de catálogo y mide cuánto margen queda a cada lado. Funciona con la carta entera, de cerca y plana, en colecciones desde 2011. PSA pide para un 10 como mucho 55/45 delante y 75/25 detrás. En la ficha sale el lado peor; toca para ver los dos. Un buen centrado no garantiza la nota: también cuentan esquinas, bordes y superficie.</p>
   <p class="hint">Desgaste: marca el blanqueo del filo y las esquinas y los dobleces que cruzan el borde, por delante y por detrás. El dorso es lo más fiable. Por delante, los bordes plateados y brillantes esconden parte del daño. Mejor sin funda, sobre algo oscuro y pasando la cámara despacio por los bordes. No ve arañazos ni dobleces interiores. No es un grado.</p>
   <p class="hint">Etiquetas: si la carta lleva pegado el precio, a máquina o a mano, lo lee y lo pone en ETIQUETA. Con varias a la vista sale sobre cada carta: verde compensa, rojo no, y sin color si depende de la edición o del idioma; acércate a esa. Con letra enrevesada puede equivocarse: compruébalo antes de pagar y, si no es, tócalo y escribe el bueno.</p>
-  <p class="hint">Falsas: compara los PS y los colores con la imagen oficial de esa misma carta. Caza las burdas: PS disparatados y cartas metálicas o doradas. Una falsa buena no la detecta, así que «Sin avisos» no significa auténtica. Las metálicas oficiales solo salen en cajas especiales, nunca en sobres.</p>
+  <p class="hint">Falsas: compara los PS y los colores con la imagen oficial de esa misma carta. Caza las burdas: PS disparatados y cartas metálicas o doradas. Una falsa buena no la detecta, así que «Sin avisos» no significa auténtica. Las metálicas oficiales solo salen en cajas especiales, nunca en sobres.</p></details>
   <label class="opt" id="camRow" hidden>Cámara <select id="sCam"></select></label>
   <p class="hint" id="sInfo"></p>
   <p class="hint">Precios: guía diaria de Cardmarket a través de TCGdex. PSA 10: mediana de ventas cerradas, en euros al cambio del BCE, <a href="https://www.pokeinvest.io" target="_blank" rel="noopener">Prices by PokeInvest</a>. App de fans sin relación con Nintendo, The Pokémon Company, Cardmarket, PSA ni PokeInvest.</p>

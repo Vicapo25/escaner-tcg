@@ -75,3 +75,6 @@ h1{flex:0 1 auto;min-width:0;font-size:16px;line-height:24px;font-weight:800;ove
 .tag{text-shadow:0 0 3px rgba(0,0,0,.85),0 0 7px rgba(0,0,0,.8),0 0 14px rgba(0,0,0,.75),0 0 22px rgba(0,0,0,.5)}
 #vBar{transition:opacity .25s,background .15s}#panel.old #vBar,#panel.old #bAsk{opacity:.35}
 .tag b{position:absolute;left:50%;bottom:calc(100% - 7px);translate:-50% 0;padding:0 8px;border-radius:9px;font-size:13px;line-height:20px;font-weight:900;text-shadow:none;background:rgba(9,17,23,.7)}.tag b[data-v=si]{background:#3df08c;color:#04210f}.tag b[data-v=no]{background:#ff5a55;color:#240302}
+#sVer{font-size:14px;font-weight:500;opacity:.65;margin-left:6px}#set details summary{padding:12px 0;font-size:16px;cursor:pointer}#set details p{margin:0 0 14px}
+#sKey:not(:focus):not(:placeholder-shown){-webkit-text-security:disc}  /* la clave no se ve en capturas ni vídeos; al tocarla, sí */
+#set{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-top:0}#set>*{flex:none}#set .bar{position:sticky;top:0;z-index:1;background:var(--bg);padding:calc(var(--st) + 10px) 0 6px}
