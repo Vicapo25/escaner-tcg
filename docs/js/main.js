@@ -14,7 +14,7 @@ const $ = id => document.getElementById(id), LS = localStorage;
 const num2 = n => n.toLocaleString('es-ES', n >= 1000 ? { maximumFractionDigits: 0, useGrouping: 'always' } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur = n => n == null ? '—' : num2(n) + ' €', corto = n => n >= 100 ? Math.round(n).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €' : eur(n);
 const st = { west: 'en', lg: null, pct: Math.min(100, Math.max(1, +LS.pct || 80)), card: null, vars: [], vi: 0, ask: '', shot: '', busy: false, track: null, res: null, skip: null, pinned: false };
 const video = $('video'), votes = new Votes();
-let track, lastPsa = ''; const VERSION = 23;
+let track, lastPsa = ''; const VERSION = 24;
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
 const say = t => { if ($('status').textContent !== t) $('status').textContent = t; };
 let tt; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2200); };
@@ -23,7 +23,7 @@ const sheetOpen = () => !!document.querySelector('.sheet:not([hidden])');
 /* ---------- cámara ---------- */
 const cam = { zoom: 1, torch: false, max: 1, focus: [] };
 /** Enfoque, zoom y linterna van siempre juntos: cada llamada sustituye a la anterior. */
-const tune = (extra = []) => track?.applyConstraints({ advanced: [...(extra.length ? extra : cam.focus.includes('continuous') ? [{ focusMode: 'continuous' }] : []), ...(cam.max > 1 ? [{ zoom: cam.zoom }] : []), ...(cam.torch ? [{ torch: true }] : [])] });
+const tune = (extra = []) => track?.applyConstraints({ advanced: [...(extra.length ? extra : cam.focus.includes('continuous') ? [{ focusMode: 'continuous' }] : []), ...(cam.max > 1 ? [{ zoom: cam.zoom }] : []), ...(cam.torch || cam.lit ? [{ torch: cam.torch }] : [])] });   // apagar hay que pedirlo: si solo se deja de nombrar, Android la mantiene encendida
 const open = id => navigator.mediaDevices.getUserMedia({ audio: false, video: { ...(id ? { deviceId: { exact: id } } : { facingMode: { ideal: 'environment' } }), width: { ideal: 2560 }, height: { ideal: 1440 } } });
 let starting = false;
 async function startCamera() {
@@ -39,7 +39,7 @@ async function startCamera() {
     }
     $('camRow').hidden = back.length < 2; $('sCam').replaceChildren(...back.map((d, i) => el('option', { value: d.deviceId, textContent: d.label || 'Cámara ' + (i + 1) })));
     video.srcObject = s; track = s.getVideoTracks()[0]; track.onended = () => { $('start').hidden = document.hidden; }; await video.play(); $('sCam').value = track.getSettings?.().deviceId || '';
-    const c = track.getCapabilities?.() || {}; cam.focus = c.focusMode || []; cam.max = c.zoom?.max || 1; cam.torch = false; cam.zoom = cam.max >= 2 && LS.zoom !== '1' ? 2 : 1;   // a 2× la carta llena la pantalla con el móvil el doble de lejos: ahí el objetivo sí enfoca y no hace sombra
+    const c = track.getCapabilities?.() || {}; cam.focus = c.focusMode || []; cam.max = c.zoom?.max || 1; cam.torch = cam.lit = false; cam.zoom = cam.max >= 2 && LS.zoom !== '1' ? 2 : 1;   // a 2× la carta llena la pantalla con el móvil el doble de lejos: ahí el objetivo sí enfoca y no hace sombra
     if ((c.width?.max || 0) >= 3840 && (c.height?.max || 0) >= 2160 && Math.max(video.videoWidth, video.videoHeight) < 2560) await track.applyConstraints({ width: { ideal: 3840 }, height: { ideal: 2160 } }).catch(() => {});
     $('bTorch').hidden = !c.torch; $('bTorch').classList.remove('on'); $('bZoom').hidden = cam.max < 2; $('zoomX').textContent = cam.zoom + '×'; await tune()?.catch(() => {});
   } catch (e) {
@@ -555,7 +555,13 @@ $('pPsa').onclick = e => { if (LS.pokeinvest) return; e.preventDefault(); $('bSe
 $('bSet').onclick = () => { $('sEbay').hidden = true; $('sKeyOk').textContent = ''; $('sPct').value = st.pct; $('sKey').value = LS.pokeinvest || ''; $('sInfo').textContent = LANGS.map(l => getIndex(l) ? `${LANG_LABEL[l]}: ${getIndex(l).sets.length} sets` : '').filter(Boolean).join(' · ') + ` · versión ${VERSION}` + (video.videoWidth ? ` · cámara ${Math.max(video.videoWidth, video.videoHeight)}×${Math.min(video.videoWidth, video.videoHeight)} a ${cam.zoom}×` : '') + (st.told ? ` · idioma en ${num2(st.told / 1000)} s` : '') + (live.took ? ` · lectura en ${num2(live.took / 1000)} s` : ''); $('set').hidden = false; };
 $('sPct').oninput = () => { const v = Math.round(+$('sPct').value); if (v >= 1 && v <= 100) { st.pct = LS.pct = v; if (st.card) paint(); } };
 $('start').onclick = startCamera;
-$('bTorch').onclick = async () => { cam.torch = !cam.torch; try { await tune(); $('bTorch').classList.toggle('on', cam.torch); } catch { cam.torch = false; toast('Linterna no disponible'); } };
+$('bTorch').onclick = async () => {
+  if (cam.turning) return; cam.turning = true; const on = cam.torch = !cam.torch, T = track; cam.lit = true; $('bTorch').classList.toggle('on', on); let ok = true;
+  try { await tune(); } catch { ok = false; }
+  if (on && !ok) { cam.torch = false; $('bTorch').classList.remove('on'); toast('Linterna no disponible'); }
+  if (!on) { await new Promise(r => setTimeout(r, 350)); if (T === track && !cam.torch && (!ok || T?.getSettings?.().torch)) await startCamera(); }   // hay móviles que no obedecen: al reabrir la cámara se apaga seguro
+  cam.turning = false;
+};
 $('bZoom').onclick = async () => { cam.zoom = cam.zoom === 1 ? 2 : 1; try { await tune(); LS.zoom = cam.zoom; $('zoomX').textContent = cam.zoom + '×'; } catch { toast('Zoom no disponible'); } };
 
 /* ---------- colección ---------- */
