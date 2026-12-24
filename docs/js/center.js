@@ -44,9 +44,10 @@ function soft(C) {
   for (let m = -.4; m <= .41; m += .1) {
     P.fill(0); for (const [u, A] of C) { const z = Math.round(m * u / STEP); for (let k = 0; k <= N; k++) { const q = Math.max(0, Math.min(N, k + z)) * 3; for (let c = 0; c < 3; c++) P[k * 3 + c] += A[q + c] / C.length; } }
     const F = new Float32Array(N); for (let k = W + 4; k < N - W - 4; k++) { const d = [0, 1, 2].map(c => (P[(k + 1 + W) * 3 + c] - P[(k + 1) * 3 + c] - P[k * 3 + c] + P[(k - W) * 3 + c]) / W); F[k] = Math.abs(d[0] + d[1] + d[2]) * .25 + 1.6 * (Math.abs(d[0] - d[1]) + Math.abs(d[2] - d[1])); }
-    for (let k = W + 5; k < N - W - 5; k++) if (F[k] > 16 && F[k] >= F[k - 1] && F[k] > F[k + 1]) out.push({ e: -RANGE + k * STEP, m, n: Math.min(.85, .35 + F[k] / 80), f: F[k] });
+    for (let k = W + 5; k < N - W - 5; k++) if (F[k] > 16 && F[k] >= F[k - 1] && F[k] > F[k + 1]) out.push({ e: -RANGE + k * STEP, m, n: Math.min(.85, .35 + F[k] / 80), f: F[k], lim: Math.abs(m) > .35 });
   }
-  out.sort((a, b) => b.f - a.f); const keep = []; for (const l of out) if (!keep.some(k => Math.abs(k.e - l.e) < .4)) keep.push(l); return keep.slice(0, 3);
+  out.sort((a, b) => b.f - a.f); const keep = []; for (const l of out) if (!keep.some(k => Math.abs(k.e - l.e) < .4)) keep.push(l); return keep.filter(l => !l.lim).slice(0, 3);   // una inclinación en el límite de la búsqueda no es un filo: es un renglón de texto o una veta
+
 }
 /** Cuánto cambia el color de un lado al otro de la línea, sin que cuenten vetas ni rayas: en un filo de verdad cambia. */
 function step(C, e, m) {
@@ -55,16 +56,17 @@ function step(C, e, m) {
 }
 /** De todas las parejas de líneas, la que mide lo que mide una carta: fundas y sombras no cumplen. Con dos posibles y empatadas, ninguna; en el dorso, un filo blanqueado da dos muy juntas y vale el punto medio. */
 function pair(A, B, back) {
-  const shut = (P, l) => Math.max(0, ...P.filter(x => x.e > l.e + .3 && x.e < l.e + 1.7).map(x => x.n)), rim = (P, l) => back ? 0 : Math.max(0, ...P.filter(x => x.n > .9 && x.e < l.e - .3 && x.e > l.e - 1.25).map(x => x.n)), all = [];   // entre el filo y el dibujo no debería haber otra línea; y si hay una justo por fuera, esta es del dibujo
-  for (const a of A) for (const b of B) { const over = Math.abs(a.e + b.e), off = (b.e - a.e) / 2; if (over > .6 || Math.abs(off) > 1.5 || Math.abs(a.m + b.m) > .9) continue; all.push({ s: a.n + b.n - over * .9 - Math.abs(off) * .3 - .15 * (shut(A, a) + shut(B, b)) - .4 * (rim(A, a) + rim(B, b)), off }); }
+  const shut = (P, l) => Math.max(0, ...P.filter(x => x.e > l.e + .3 && x.e < l.e + 1.7).map(x => x.n)), rim = (P, l) => back ? 0 : Math.max(0, ...P.filter(x => x.n > .7 && x.e < l.e - .3 && x.e > l.e - 1.25).map(x => x.n > .9 ? x.n : (x.n - .7) * 4.5)), all = [];   // entre el filo y el dibujo no debería haber otra línea; y si hay una justo por fuera, esta es del dibujo
+  for (const a of A) for (const b of B) { const over = Math.abs(a.e + b.e), off = (b.e - a.e) / 2; if (over > .6 || Math.abs(off) > 1.5 || Math.abs(a.m + b.m) > .9) continue; all.push({ s: a.n + b.n - over * .9 - Math.abs(off) * .45 - .15 * (shut(A, a) + shut(B, b)) - .4 * (rim(A, a) + rim(B, b)), off }); }
   all.sort((p, q) => q.s - p.s); const [x] = all, y = all.find(p => Math.abs(p.off - x.off) > .3); if (!x || x.s < .7) return null; const tie = y && y.s > x.s - .12;
   return !tie ? x.off : back && Math.abs(x.off - y.off) < .45 ? (x.off + y.off) / 2 : null;
 }
+/** Abajo, por delante, el renglón «©… Pokémon» parece un filo flojo: ahí solo vale una línea bien marcada. */
 /** Una mirada: { h, v } en mm: cuánto está la impresión hacia la derecha y hacia abajo; null en lo que no se pueda medir. Sin la carta entera a la vista, null. */
 export function look(img, quad, T, { cut, back }, L = grays(img)) {
   const a = align(L, quad, T, { from: 1, to: 2 }); if (!a || a.score < .55 || a.seen < .97) return null;
   let q = a.quad, M = homography(q); if (cut) { const x = cut / (MM[0] - 2 * cut), y = cut / (MM[1] - 2 * cut); q = [[-x, -y], [1 + x, -y], [1 + x, 1 + y], [-x, 1 + y]].map(p => at(M, ...p)); M = homography(q); }
-  const [l, r, t, b] = SIDES.map(s => lines(img, M, s)), h = pair(l, r, back), v = pair(t, b, back); return { h, v, score: a.score, quad: q };
+  const [l, r, t, b0] = SIDES.map(s => lines(img, M, s)), b = back ? b0 : b0.filter(x => !(x.f && x.e > .65 && x.e < 1.3)), h = pair(l, r, back), v = pair(t, b, back); return { h, v, score: a.score, quad: q };
 }
 /** Reparto del margen en %: [izquierda, derecha] o [arriba, abajo]. */
 export const split = (off, a, b) => { const p = 100 * Math.min(1, Math.max(0, (a + off) / (a + b))); return [p, 100 - p]; };
@@ -74,7 +76,7 @@ export class Center {
   add(r) { this.tries++; if (r) this.n++; if (r?.h != null) this.h.push(r.h); if (r?.v != null) this.v.push(r.v); return this; }
   get done() { return this.tries >= 30 || this.n >= 14 || Math.min(this.h.length, this.v.length) >= 7; }
   result() {
-    const one = (a, p, q) => { if (a.length < 4 || a.length < this.n * .4) return null; const m = med(a); return med(a.map(x => Math.abs(x - m))) < .12 ? split(m, p, q) : null; }, [l, r, t, b] = this.f, h = one(this.h, l, r), v = one(this.v, t, b);
+    const one = (a, p, q) => { if (a.length < 4 || a.length < this.n * .4) return null; const g = a.map(m => a.filter(x => Math.abs(x - m) < .13)).sort((x, y) => y.length - x.length)[0]; return g.length >= 4 && g.length > a.length * .6 ? split(med(g), p, q) : null; }, [l, r, t, b] = this.f, h = one(this.h, l, r), v = one(this.v, t, b);
     return h || v ? { h, v, worst: Math.max(...[h, v].filter(Boolean).flat()) } : null;
   }
 }

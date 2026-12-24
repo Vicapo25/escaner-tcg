@@ -176,6 +176,11 @@ export function inspect(img, quad, opt = {}) {
   return { quad: q, px: Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), light: light / n, folds: creases(U, hid), spots: spots(U, B, hid), cells: Array.from(sum, (v, c) => seen[c] < CELL * .5 ? (pale[c] > CELL * .3 ? -2 : -1) : v / seen[c]) };
 }
 /** Acumula varias miradas: solo cuenta lo que se repite. Los brillos se mueven; el desgaste no. */
+/** Lo que tapa una pegatina no se juzga: `z` = [x0, y0, x1, y1] en partes de la carta. Cambia y devuelve la misma mirada. */
+export function uncover(r, z) {
+  if (!r || !z) return r; const hid = i => { const p = PATH[Math.min(PATH.length - 1, Math.max(0, i | 0))], x = p[0] / CARD, y = p[1] / H; return x > z[0] && x < z[2] && y > z[1] && y < z[3]; };
+  r.cells.forEach((v, c) => { if (hid((c + .5) * CELL)) r.cells[c] = -1; }); if (r.folds) r.folds = r.folds.filter(([i, e]) => !hid(i) && !hid(e)); if (r.spots) { r.spots.out = r.spots.out.filter(([i]) => !hid(i)); for (let i = 0; i < PATH.length; i++) if (hid(i)) r.spots.ok[i] = 0; } return r;
+}
 export class Wear {
   constructor(front) { this.front = front; this.n = 0; this.light = 0; this.hits = new Float32Array(CELLS); this.seen = new Float32Array(CELLS); this.looks = new Uint16Array(CELLS); this.size = new Float32Array(CELLS); this.pale = new Float32Array(CELLS); this.folds = []; this.dots = []; this.eyes = new Uint16Array(CELLS); this.near = new Uint16Array(CELLS); }
   /** De cerca se ve mejor: esas miradas pesan más y mandan sobre lo que de lejos no se distinguía. */

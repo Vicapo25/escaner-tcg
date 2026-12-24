@@ -1,19 +1,20 @@
 import { canvas, CARD_RATIO } from './vision.js';
 import { warp, homography, at } from './see.js';
-import { Wear, cellAt, creaseLine, NAMES } from './wear.js';
+import { Wear, uncover, cellAt, creaseLine, NAMES } from './wear.js';
 import { plan, Center } from './center.js';
 import { Doubt } from './fake.js';
 import { loadIndex, refreshSets, fetchPrice, fetchPsa, testPsa, usdRate, getIndex, cardRef, numLabel, LANGS, LANG_LABEL, normNum, jaTwins, byId, langWords } from './data.js';
 import { initOCR, ocrFiles, ocrReady, ocr, readFrame, decide, textLang, TEXT_ZONES, Votes } from './reader.js';
 import { search, codeScore, wordHits } from './match.js';
 import { colAll, colPut, colDel, colPutAll } from './db.js';
+import { sense, agree } from './tag.js';
 import { analizadores } from './extras.js';
 
 const $ = id => document.getElementById(id), LS = localStorage;
-const num2 = n => n.toLocaleString('es-ES', n >= 1000 ? { maximumFractionDigits: 0, useGrouping: 'always' } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur = n => n == null ? '—' : num2(n) + ' €';
+const num2 = n => n.toLocaleString('es-ES', n >= 1000 ? { maximumFractionDigits: 0, useGrouping: 'always' } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur = n => n == null ? '—' : num2(n) + ' €', corto = n => n >= 100 ? Math.round(n).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €' : eur(n);
 const st = { west: 'en', lg: null, pct: Math.min(100, Math.max(1, +LS.pct || 80)), card: null, vars: [], vi: 0, ask: '', shot: '', busy: false, track: null, res: null, skip: null, pinned: false };
 const video = $('video'), votes = new Votes();
-let track, lastPsa = ''; const VERSION = 20;
+let track, lastPsa = ''; const VERSION = 21;
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
 const say = t => { if ($('status').textContent !== t) $('status').textContent = t; };
 let tt; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2200); };
@@ -75,8 +76,10 @@ function follow() {
 /** Letra clara u oscura según lo que haya detrás: oscura solo si casi todo el fondo es claro, y sin parpadear en el límite. */
 const inks = { t: 0 };
 function ink(d, W, H, now) {
-  if (now - inks.t < 250) return; inks.t = now; const light = (id, a, b) => { const l = []; for (let y = Math.max(0, a / innerHeight * H | 0); y < Math.min(H, b / innerHeight * H); y += 5) for (let x = 4; x < W; x += 9) { const o = (y * W + x) * 4; l.push(d[o] * .3 + d[o + 1] * .6 + d[o + 2] * .1); } if (l.length < 20) return; l.sort((p, q) => p - q); const v = l[l.length * .15 | 0], e = $(id).dataset; if (v > 165) e.ink = 'dark'; else if (v < 140) delete e.ink; };
-  light('panel', 0, st.card ? box.top : 60); light('dock', innerHeight - box.dock, innerHeight); if ($('panel').dataset.ink) $('top').dataset.ink = 'dark'; else delete $('top').dataset.ink;
+  if (now - inks.t < 250) return; inks.t = now;
+  // media suavizada y espera entre cambios: sobre una mesa de tono medio la letra no parpadea
+  const light = (id, a, b) => { const l = []; for (let y = Math.max(0, a / innerHeight * H | 0); y < Math.min(H, b / innerHeight * H); y += 5) for (let x = 4; x < W; x += 9) { const o = (y * W + x) * 4; l.push(d[o] * .3 + d[o + 1] * .6 + d[o + 2] * .1); } if (l.length < 20) return; l.sort((p, q) => p - q); const q = inks[id] ||= { v: 0, t: -9e9 }, v = l[l.length * .2 | 0], e = $(id).dataset; q.v = q.t < 0 ? v : q.v + (v - q.v) * .25; const dark = e.ink ? q.v > 145 : q.v > 180; if (dark !== !!e.ink && now - q.t > 1500) { q.t = now; if (dark) e.ink = 'dark'; else delete e.ink; } };
+  light('dock', innerHeight - box.dock, innerHeight); if (!st.card) light('top', 0, 60);
 }
 const backs = () => [...live.tracks.values()].filter(t => t.back && t.n > 1 && !t.miss).sort((a, b) => wide(b) - wide(a));
 /** Qué carta se está mirando de cerca para el desgaste: el dorso si lo hay; si no, el frontal de la ficha. */
@@ -87,7 +90,7 @@ function send() {
   const now = performance.now(); if (now - live.sent < ($('pad').hidden ? 50 : 350)) return;
   follow(); const was = live.at || [flow.x, flow.y], move = [flow.x - was[0], flow.y - was[1]]; live.at = [flow.x, flow.y];
   const [x, y, w, h] = view(), W = 432, H = Math.round(Math.min(1000, W * h / w)); if (small.width !== W || small.height !== H) { small.width = W; small.height = H; }
-  sx.drawImage(video, x, y, w, h, 0, 0, W, H); live.text = !live.ocr && needText(); live.look = !live.wearing && subject(); live.print = !live.printing && toPrint(); live.check = !live.printing && !live.print && toCheck(); live.full = live.text || !!live.look || !!live.print || !!live.check; if (live.full) { const k = Math.min(1, 1440 / w); full.width = w * k; full.height = h * k; fx.imageSmoothingQuality = 'high'; fx.drawImage(video, x, y, w, h, 0, 0, full.width, full.height); }
+  sx.drawImage(video, x, y, w, h, 0, 0, W, H); live.text = !live.ocr && needText(); live.look = !live.wearing && subject(); live.print = !live.printing && toPrint(); live.check = !live.printing && !live.print && toCheck(); live.tag = toTag(now); live.full = live.text || !!live.look || !!live.print || !!live.check || !!live.tag; if (live.full) { const k = Math.min(1, 1440 / w); full.width = w * k; full.height = h * k; fx.imageSmoothingQuality = 'high'; fx.drawImage(video, x, y, w, h, 0, 0, full.width, full.height); }
   const d = sx.getImageData(0, 0, W, H); ink(d.data, W, H, now); live.busy = true; live.sent = now; eye.postMessage({ seq: ++live.seq, move, w: W, h: H, max: 3, buf: d.data.buffer }, [d.data.buffer]);
 }
 /** Posibles cartas de una ilustración: la occidental (EN/ES) y las japonesas, con reediciones. */
@@ -110,7 +113,7 @@ function seen(m) {
     Object.assign(t, { quad: c.quad, at: live.at, miss: c.miss, n: c.n, part: c.part, crisp: c.crisp, src: c.ids[0] }); if (c.crisp) t.best = Math.max((t.best || 0) * .995, c.crisp); if (t.n > 1) label(t);
   }
   for (const [id, t] of live.tracks) if (!keep.has(id)) { t.el?.remove(); live.tracks.delete(id); t.lost = now; live.gone.set(id, t); } for (const [id, t] of live.gone) if (now - t.lost > 6000) live.gone.delete(id);
-  if (live.look) look(now, live.look); if (live.print) comparePrints(live.print); if (live.check) checkFake(live.check); sharp(now); far(); $('count').textContent = live.tracks.size ? live.tracks.size + (live.tracks.size === 1 ? ' carta' : ' cartas') : ''; stars(); if (!sheetOpen()) { pick(now); const T = live.tracks.get(st.track); if (st.res && T && !T.miss && now - st.res.t > 12000) return ask(); if (st.lg && now - st.lg.t > 9000) settle(true); if (live.text && !live.ocr && !comparing()) { live.ocr = true; const t0 = performance.now(); readText().catch(e => console.warn(e)).finally(() => { live.ocr = false; live.took = Math.round(performance.now() - t0); }); } }
+  if (live.look) look(now, live.look); if (live.print) comparePrints(live.print); if (live.check) checkFake(live.check); if (live.tag) readTag(live.tag, now); sharp(now); far(); $('count').textContent = live.tracks.size ? live.tracks.size + (live.tracks.size === 1 ? ' carta' : ' cartas') : ''; stars(); if (!sheetOpen()) { pick(now); const T = live.tracks.get(st.track); if (st.res && T && !T.miss && now - st.res.t > 12000) return ask(); if (st.lg && now - st.lg.t > 9000) settle(true); if (live.text && !live.ocr && !comparing()) { live.ocr = true; const t0 = performance.now(); readText().catch(e => console.warn(e)).finally(() => { live.ocr = false; live.took = Math.round(performance.now() - t0); }); } }
 }
 /** Dónde está ahora una carta vista en el último fotograma analizado. */
 const here = (q, a = live.at) => q.map(p => [p[0] + flow.x - a[0], p[1] + flow.y - a[1]]);
@@ -120,7 +123,7 @@ function pick(now) {
   const l = [...live.tracks.values()].filter(t => !t.back && t.n > 1 && !t.miss).map(t => ({ t, w: wide(t) })).sort((a, b) => b.w - a.w); if (!l.length) { const b = backs()[0]; if (b?.far) say('Acerca la carta para ver el desgaste'); else if (!st.card) say(b ? '' : HINT); else if (b) say(''); return; }
   if (l.some(x => x.t.id === st.track)) st.front = now; hint();
   if (!st.card) say(l.length > 1 ? 'Toca la que te interese' : HINT); else say('');
-  if (st.ask || st.pinned || !$('pad').hidden) return;
+  if (st.ask && !st.read || st.pinned || !$('pad').hidden) return;
   if (st.card && l.length > 2 && l[0].w < innerWidth * .42) { live.grid ||= now; if (now - live.grid > 1200 && !l.some(x => x.t.id === st.track && now - live.since < 4000)) { hide(true); return; } } else live.grid = 0;   // de vuelta a la vista de varias cartas, la ficha anterior sobra
   const mid = ({ t }) => { const q = t.quad, X = q.map(p => p[0]), Y = q.map(p => p[1]); return Math.min(...X) < .5 && Math.max(...X) > .5 && Math.min(...Y) < .46 && Math.max(...Y) > .46; };
   const a = l.find(x => x.w > innerWidth * .45 && mid(x)) || l[0]; if (l.some(x => x !== a && x.w > a.w * .72) && a.w < innerWidth * .45) { live.prim = null; return; }
@@ -189,10 +192,10 @@ const comparing = () => !!st.pr && (st.res || st.lg) && performance.now() - st.p
 /** La carta de la ficha se sigue buscando aunque solo se enseñe un trozo de ella. */
 function hint() { const t = live.tracks.get(st.track), c = st.card, k = c && (t?.src || [c.lang, c.set, c.num]), id = c ? k.join('/') + c.key : ''; if (id === live.hint) return; live.hint = id; eye?.postMessage({ hint: k || null, url: c ? refUrl({ card: c }) : '' }); }
 /* Señales de falsa: con la edición y el idioma ya claros, la carta se compara con su imagen oficial. */
-const toCheck = () => { const t = st.card && !st.res && !st.lg && own(st.card) && live.tracks.get(st.track); return t && !t.back && !t.miss && t.n > 2 && t.part > .98 && !(t.crisp && t.crisp < (t.best || 0) * .8) && (st.doubt?.n || 0) < 10 && t; };
+const toCheck = () => { const t = st.card && !st.res && !st.lg && own(st.card) && live.tracks.get(st.track); return t && !t.back && !t.miss && t.n > 2 && t.part > .98 && !(t.crisp && t.crisp < (t.best || 0) * .8) && (st.doubt?.n || 0) < 10 && (st.looks > 1 || live.tagged === Infinity) && t; };   // antes se mira si hay una pegatina tapando algo
 function checkFake(t) {
   if (t.miss || live.tracks.get(st.track) !== t || !st.card) return; const w = wide(t) * full.width / innerWidth, url = own(st.card); if (w < 330 || !url || performance.now() - (live.checked || 0) < 250) return; const c = cut(t, w); if (!c) return;
-  live.checked = performance.now(); live.printing = true; printerOn(); printer.postMessage({ check: url, ...c }, [c.buf]);
+  live.checked = performance.now(); live.printing = true; printerOn(); printer.postMessage({ check: url, skip: t.cover, ...c }, [c.buf]);
 }
 /** Si lleva un rato desenfocada, se vuelve a enfocar sola; si sigue igual, casi siempre es por estar demasiado cerca. */
 function sharp(now) {
@@ -270,7 +273,7 @@ function look(now, t) {
 }
 /** Llega una mirada: se suma a las anteriores y se cuenta en la ficha. */
 function looked(t, r) {
-  if (r) { tighten(t, r.quad); t.res = t.wear.add(r).result(); }
+  if (r) { tighten(t, r.quad); t.res = t.wear.add(uncover(r, t.cover)).result(); }
   if (!t.back) { if (st.track === t.id && st.card && t.res) { st.wear = { ...st.wear, front: t.res }; st.keep = { ...st.keep, front: { key: t.opts[0].key, wear: t.wear, cen: t.cen, res: t.res } }; paint(); } return; }
   if (!r) return; label(t); if (t.res.ready && st.card && performance.now() - (st.front || -1e9) < 30000 || t.mine && t.mine === st.card?.key) { t.mine = st.card.key; st.wear = { ...st.wear, back: t.res }; st.keep = { ...st.keep, back: { wear: t.wear, cen: t.cen, ja: t.ja } }; paint(); }
 }
@@ -293,6 +296,25 @@ function centerLine() {
   P.textContent = 'Centrado: ' + [f && 'delante ' + pct(f), b && 'detrás ' + pct(b), over > 1.5 ? 'fuera del margen de PSA 10' : over > -1.5 ? 'justo para PSA 10' : whole ? 'dentro del margen de PSA 10' : ''].filter(Boolean).join(' · ') + '.'; P.dataset.s = s;
   const side = f && !(b && b.worst - 75 > f.worst - 55) ? f : b, w = [side.h, side.v].filter(Boolean).sort((x, y) => Math.max(...y) - Math.max(...x))[0], n = Math.round(Math.max(...w)); cell('cCenter', 'CENTRADO', `${n}/${100 - n}`, s);
 }
+/** Precio escrito en una etiqueta o un post-it de la carta. Hace falta leer lo mismo varias veces para darlo por bueno; se puede corregir tocándolo. */
+let tagger;
+const toTag = now => { const t = live.tracks.get(st.track); return !live.tagging && st.card && !st.load && t && !t.back && !t.miss && t.n > 2 && (!(st.looks > 2) || st.typed !== st.card.key && $('pad').hidden && !(st.ask && !st.read)) && now - (live.tagged || 0) > (st.read ? 1500 : 260) && wide(t) * devicePixelRatio > 150 && t; };
+function readTag(t, now) {
+  if (live.tracks.get(t.id) !== t || !st.card) return; live.tagged = now; live.tagging = true;
+  if (!tagger) { tagger = new Worker('js/tag-worker.js', { type: 'module' }); tagger.onerror = () => { live.tagging = false; live.tagged = Infinity; }; tagger.onmessage = tagSeen; }
+  const q = px(t.quad, full), cx = q.reduce((a, p) => a + p[0], 0) / 4, cy = q.reduce((a, p) => a + p[1], 0) / 4, w = (Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) + Math.hypot(q[2][0] - q[3][0], q[2][1] - q[3][1])) / 2, a = Math.atan2(q[1][1] + q[2][1] - q[0][1] - q[3][1], q[1][0] + q[2][0] - q[0][0] - q[3][0]), r = w * 1.45, x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(cy - r)), W = Math.min(full.width, Math.ceil(cx + r)) - x0, H = Math.min(full.height, Math.ceil(cy + r)) - y0;
+  createImageBitmap(full, x0, y0, W, H).then(bmp => tagger.postMessage({ id: t.id, key: st.card?.key, bmp, at: { cx: cx - x0, cy: cy - y0, w, a } }, [bmp])).catch(() => { live.tagging = false; });
+}
+/** Una pegatina sobre la carta: lo ya mirado debajo de ella se descarta y se vuelve a empezar sin esa zona. */
+function covered(t, z) {
+  st.looks = (st.looks || 0) + 1; if (!t) return; if (!z || z[2] < 0 || z[0] > 1 || z[3] < 0 || z[1] > 1) { if (t.cover && ++t.bare > 5) t.cover = null; return; }
+  t.bare = 0; if (!t.cover) { t.wear = new Wear(true); t.res = st.doubt = null; if (st.wear) st.wear.front = null; } t.cover = z;
+}
+function tagSeen({ data: m }) {
+  live.tagging = false; if (m.error) { console.warn(m.error); live.tagged = Infinity; return; } if (!st.card || m.key !== st.card.key) return; covered(live.tracks.get(m.id), m.r?.boxes?.[0]); if (st.typed === m.key || st.ask && !st.read || !$('pad').hidden) return;
+  const V = st.tag ||= []; V.push(sense(m.r, price()?.trend)); if (V.length > 9) V.shift(); live.tagMs = Math.round(m.ms); const o = agree(V); if (!o) return; const v = o.v, same = st.sure === o.sure; st.sure = o.sure;
+  if (st.read === v && same) return; st.read = v; st.ask = Number.isInteger(v) ? String(v) : v.toFixed(2).replace('.', ','); paint();
+}
 /** Resumen corto: dónde está cada marca se ve dibujado sobre la carta. */
 const zones = r => [r.folds.length && (r.folds.length > 1 ? r.folds.length + ' dobleces' : 'doblez en ' + NAMES[r.folds[0].part]), r.marks.length && (r.marks.length > 2 || r.folds.length && r.marks.length > 1 ? r.marks.length + ' zonas blancas' : r.marks.map(m => NAMES[m.part]).sort().join(' y '))].filter(Boolean).join(' y ');
 const SHORT = ['Bien', 'Leve', 'Claro', 'Fuerte'], TONE = ['ok', 'ojo', 'mal', 'mal'];
@@ -303,7 +325,9 @@ function wearLine() {
   P.textContent = [front && side('Delante', f), b && side('Detrás', b), wearLevel() > 1 && 'Compara con DESDE, no con la tendencia.', b && !b.level && b.light && 'Sobre fondo oscuro se ve mejor.', !front && !b && 'Desgaste: acerca la carta y luego gírala.'].filter(Boolean).join(' '); P.dataset.s = wearLevel() ? TONE[wearLevel()] : '';
   const d = doubts(), r = st.doubt?.result(), no = !own(st.card) || st.doubt?.n >= 99, F = $('pFake'); F.dataset.s = d.length ? 'mal' : '';
   cell('cFake', 'FALSA', d.length ? 'Sospecha' : no ? 'A mano' : r?.ready ? 'Sin avisos' : st.track ? 'Mirando' : '—', d.length ? 'mal' : r?.ready && !no ? '' : 'nada');
-  F.textContent = (d.length ? 'Posible falsa: ' + d.join('; ') + '. ' : no ? 'Falsa: no hay imagen oficial para compararla. ' : r?.ready ? 'Falsa: los PS y los colores cuadran con la oficial, pero eso no la garantiza. ' : '') + 'Compruébalo a mano: relieve al pasar la uña en las especiales, brillo que cambia de color al inclinarla y texto nítido.';
+  const seen = [front && f.level, b && b.level].filter(l => l != null && l !== false), top = Math.max(0, ...seen), C = $('pCond'), say = d.length ? '¿Falsa?' : seen.length ? SHORT[top] : st.res ? '…' : T ? busy(T) : st.track ? 'Mirando' : '—';
+  if (C.textContent !== say) { C.textContent = say; pop(C); } queueMicrotask(fit); C.classList.toggle('long', say.length > 6); $('kState').textContent = seen.length === 1 ? 'ESTADO 1/2' : 'ESTADO'; $('pState').dataset.s = d.length ? 'mal' : seen.length ? TONE[top] : 'nada';
+  F.textContent = (d.length ? 'Posible falsa: ' + d.join('; ') + '. ' : no ? 'Falsa: no hay imagen oficial para compararla. ' : r?.ready ? r.seen[0] ? 'Falsa: los PS y los colores cuadran con la oficial, pero eso no la garantiza. ' : 'Falsa: algo tapa los PS y no los he podido comparar; los colores cuadran. ' : '') + 'Compruébalo a mano: relieve al pasar la uña en las especiales, brillo que cambia de color al inclinarla y texto nítido.';
 }
 /** El análisis encaja el borde mejor que el reconocedor: la diferencia se aplica al marco, sin saltos. */
 function tighten(t, quad) {
@@ -366,9 +390,9 @@ function header() {
   const c = st.card; $('pName').textContent = c.name; $('pMeta').textContent = [numLabel(c), c.setName].join(' · ');
   noteUI(); langUI(c.lang);
 }
-const noteUI = () => { const c = st.card; $('pNote').textContent = $('langs').dataset.auto === 'duda' ? 'idioma sin confirmar: el precio es el mismo en EN y ES' : [c.lang === 'es' && 'precio general, no específico del español', st.old && `sin conexión, precio del ${new Date(st.old).toLocaleDateString('es-ES')}`, !st.load && !st.fail && st.vars?.length && !price() && 'no hay un precio fiable de esta carta', price()?.fijo && `dato del ${price().fijo.split('-').reverse().slice(0, 2).join('/')}`].filter(Boolean).join(' · '); };
+const noteUI = () => { const c = st.card; $('pNote').textContent = [st.read && !st.sure && 'comprueba el precio leído', st.sub, $('langs').dataset.auto === 'duda' ? 'idioma sin confirmar: el precio es el mismo en EN y ES' : [c.lang === 'es' && 'precio general, no específico del español', st.old && `sin conexión, precio del ${new Date(st.old).toLocaleDateString('es-ES')}`, !st.load && !st.fail && st.vars?.length && !price() && 'no hay un precio fiable de esta carta', price()?.fijo && `dato del ${price().fijo.split('-').reverse().slice(0, 2).join('/')}`].filter(Boolean).join(' · ')].filter(Boolean).join(' · '); };
 async function show(c, keep) {
-  const my = st.card = c; st.vars = []; st.vi = 0; st.fail = false; if (!keep) st.ask = ''; say('');
+  const my = st.card = c; st.vars = []; st.vi = 0; st.fail = false; if (!keep) { st.ask = ''; st.read = st.tag = null; st.looks = 0; } say('');
   st.lg = null; if (!keep) { st.res = null; st.wear = st.cen = st.keep = st.doubt = null; st.front = st.track ? performance.now() : 0; } $('langs').dataset.auto = ''; header();
   $('pImg').onerror = null; $('panel').classList.toggle('man', !st.track); $('langs').classList.remove('open');
   $('pImg').src = c.img || !st.shot && c.ref ? (c.img || c.ref) + '/low.webp' : st.shot || 'icons/icon-192.png'; $('pImg').onerror = () => { $('pImg').onerror = null; $('pImg').src = st.shot || 'icons/icon-192.png'; };
@@ -381,34 +405,52 @@ const askN = () => st.ask ? parseFloat(st.ask.replace(',', '.')) : NaN;
 export const compensa = (piden, tendencia, pct) => Math.round(piden * 100) <= Math.floor(tendencia * pct + 1e-6);
 /** 'si', 'no' u 'ojo'. Con el dorso claramente gastado nunca sale verde: la tendencia es de cartas en buen estado, así que por encima de DESDE no compensa y por debajo hay que mirarla. */
 export const veredicto = (piden, p, pct, nivel = 0) => !compensa(piden, p.trend, pct) ? 'no' : nivel < 2 ? 'si' : p.low && piden > p.low ? 'no' : 'ojo';
+/** Lo máximo que compensa pagar: tu límite sobre la tendencia y, si la carta está gastada, nunca más que DESDE. */
+const tope = p => { const m = Math.floor(p.trend * st.pct + 1e-6) / 100; return wearLevel() > 1 && p.low ? Math.min(m, p.low) : m; };
 const SAYS = { si: 'COMPRAR', no: 'NO COMPRAR', ojo: 'MÍRALA BIEN' };
-/** El precio cuenta hasta su valor: 0,6 s, arranca suave y frena al llegar. Si cambia, sigue desde donde iba. Las cuentas de la app usan siempre el valor final. */
+/** Cuentakilómetros: cada cifra es un rodillo que gira y encaja. Lo mueve la tarjeta gráfica (solo `transform`), así que no se traba aunque la app esté analizando la carta. Al parar queda texto normal. */
 const still = matchMedia('(prefers-reduced-motion: reduce)'), rolls = new Map();
+const euro = t => t.endsWith(' €') ? [t.slice(0, -1), el('i', { textContent: '€' })] : [t];
+const LINE = 24;                                                 // alto de una cifra en px, el mismo que `.odo` en el CSS
+/** Recorrido de un rodillo, de 0 a 1: sale con ganas, frena, se pasa un poco y asienta. */
+const spin = (n, over) => Array.from({ length: 31 }, (_, i) => { const k = i / 30, e = k < .82 ? 1 - (1 - k / .82) ** 3.2 : 1, b = k > .6 ? Math.sin((k - .6) / .4 * Math.PI) * (1 - k) * 2.4 * over : 0; return { transform: `translate3d(0,${(-(n * e + b) * LINE).toFixed(2)}px,0)` }; });
 function roll(id, to, show = eur, wait = '—', delay = 0) {
-  const n = $(id), r = rolls.get(id) || { v: 0 }; rolls.set(id, r); const goal = to == null ? wait : show(to); if (r.goal === goal) return; r.goal = goal; cancelAnimationFrame(r.f); n.classList.toggle('long', goal.length > 7);
-  if (to == null || still.matches || document.hidden) { r.v = to == null ? 0 : to; n.textContent = goal; return; }
-  const from = r.v, t0 = performance.now() + delay; if (!from) pop(n, delay);
-  const step = now => { const k = Math.max(0, Math.min(1, (now - t0) / 600)), e = k < .5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2; r.v = from + (to - from) * e; n.textContent = k < 1 ? show(r.v) : goal; if (k < 1) r.f = requestAnimationFrame(step); }; step(performance.now());
+  const n = $(id), r = rolls.get(id) || { was: '' }; rolls.set(id, r); const goal = to == null ? wait : show(to); if (r.goal === goal) return; const was = r.was; r.goal = goal; r.was = to == null ? '' : goal; clearTimeout(r.t); n.classList.toggle('long', goal.length > 7);
+  const done = () => { n.replaceChildren(...euro(goal)); n.removeAttribute('aria-label'); };
+  if (to == null || still.matches || document.hidden || !n.animate) return done();
+  const old = was.replace(/\D/g, ''), all = goal.replace(/\D/g, '').length, odo = el('span', { className: 'odo', ariaHidden: 'true' }); let k = 0, end = 0; const run = [];
+  for (const c of goal) {
+    if (!/\d/.test(c)) { odo.append(c === '€' ? el('i', { textContent: c }) : el('span', { textContent: c })); continue; }
+    const at = all - k++, d = +c, a = +(old.at(-at) || 0), turns = was ? 0 : Math.min(2, k - 1), up = (d - a + 10) % 10, steps = up + turns * 10 || (was ? 0 : 10), strip = el('span', { textContent: Array.from({ length: steps + 2 }, (_, i) => (a + i) % 10).join('\n') });
+    odo.append(el('span', { className: 'd' }, strip)); const time = 620 + k * 110; if (steps) { run.push([strip, steps, time]); end = Math.max(end, time); }
+  }
+  n.ariaLabel = goal; n.replaceChildren(odo); for (const [s, steps, time] of run) s.animate(spin(steps, .16), { duration: time, delay, fill: 'both' });
+  if (!was) odo.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay, fill: 'backwards' }); r.t = setTimeout(done, end + delay + 60);
 }
 /** Entrada corta de algo que acaba de aparecer o de cambiar. */
 const pop = (n, delay = 0, big) => { if (!still.matches) n.animate?.(big ? [{ opacity: 0, scale: .82 }, { opacity: 1, scale: 1.05, offset: .6 }, { opacity: 1, scale: 1 }] : [{ opacity: 0, translate: '0 5px' }, { opacity: 1, translate: '0 0' }], { duration: big ? 320 : 240, delay, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' }); };
-/** Los precios largos, en letra algo menor: nunca cortados. */
-const fit = () => { for (const k of ['pAsk']) $(k).classList.toggle('long', $(k).textContent.length > 7); };
+const askUI = () => {
+  const g = st.ask ? st.ask + ' €' : ''; $('kAsk').textContent = st.read ? st.sure ? 'ETIQUETA' : '¿ETIQUETA?' : 'PIDEN'; if (st.read) return roll('pAsk', askN(), () => g);
+  clearTimeout(rolls.get('pAsk')?.t); rolls.delete('pAsk'); if ($('pAsk').textContent !== g) $('pAsk').replaceChildren(...(g ? euro(g) : []));
+};
+/** La fila nunca se corta ni se amontona: si no cabe, toda la letra baja un punto a la vez. */
+const fit = () => { const R = $('row'), w = [...R.children].map(e => e.hidden ? '' : e.textContent).join('|') + innerWidth; $('pAsk').classList.toggle('long', $('pAsk').textContent.length > 7); if (R.said === w) return; R.said = w; for (let f = 18; f > 12; f--) { R.style.setProperty('--f', f + 'px'); if (R.scrollWidth <= R.clientWidth) break; } };
 /** Lo de abajo va en una sola columna: veredicto, teclado y botones. */
-function dock() { const pad = !$('pad').hidden; $('vBar').hidden = !st.card || !pad && !$('verdict').textContent; $('nav').hidden = pad; $('top').hidden = !!st.card; }
+function dock() { const pad = !$('pad').hidden; $('vBar').hidden = !st.card || !$('verdict').textContent; $('nav').hidden = pad; $('top').hidden = !!st.card; }
 function paint() {
   const p = price(), a = askN(), has = a > 0, t = p?.trend, V = $('verdict');
-  roll('pLow', st.load ? null : p?.low, eur, st.load ? '…' : '—'); roll('pTrend', st.load ? null : t, eur, st.load ? '…' : '—', 90);
-  $('pTrend').className = has && t ? (t > a ? 'up' : t < a ? 'down' : '') : '';
-  $('pAsk').textContent = st.ask ? st.ask + ' €' : '';
-  $('pAvg').textContent = st.load || !p ? '' : 'Media de venta: ' + [[30, p.avg30], [7, p.avg7], [1, p.avg1]].map(([d, v]) => `${d} d ${v == null ? '—' : num2(v)}`).join(' · ') + '\u00a0€';
-  const fake = doubts().length > 0; let v = '', big = '', sub = '';
+  $('pLow').replaceChildren(...euro(st.load ? '…' : eur(p?.low))); roll('pTrend', st.load ? null : t, corto, st.load ? '…' : '—');
+  askUI();
+  $('pAvg').textContent = st.load || !p ? '' : `Tendencia ${eur(p.trend)}. Media de venta: ` + [[30, p.avg30], [7, p.avg7], [1, p.avg1]].map(([d, v]) => `${d} d ${v == null ? '—' : num2(v)}`).join(' · ') + '\u00a0€';
+  const fake = doubts().length > 0; let v = '', big = '', sub = '', tag = ''; $('pWhy').textContent = '';
   if (!st.load) {
-    if (fake) { v = 'no'; big = 'POSIBLE FALSA'; sub = 'toca FALSA para ver por qué'; } else if (st.fail) big = 'Sin conexión'; else if (!t) big = 'Sin precio'; else if (st.res) big = has ? 'Confirmando edición…' : '';
-    else if (has) { v = veredicto(a, p, st.pct, wearLevel()); big = SAYS[v]; const k = Math.round(a / t * 100) + ' %'; sub = v === 'no' && compensa(a, t, st.pct) ? k + ', pero gastada y más cara que DESDE' : k + ' de la tendencia' + (v === 'ojo' ? ', pero tiene desgaste' : ''); }
+    if (fake) { v = 'no'; big = 'POSIBLE FALSA'; sub = 'toca ESTADO para ver por qué'; } else if (st.fail) big = 'Sin conexión'; else if (!t) big = 'Sin precio'; else if (st.res) big = has ? 'Confirmando edición…' : '';
+    else if (has) { v = veredicto(a, p, st.pct, wearLevel()); big = SAYS[v]; const k = Math.round(a / t * 100) + ' %'; tag = k; sub = v === 'no' && compensa(a, t, st.pct) ? `gastada y más cara que DESDE (${eur(p.low)})` : v === 'ojo' ? 'buen precio, pero tiene desgaste' : ''; $('pWhy').textContent = `Piden el ${k} de la tendencia. Tu límite es el ${st.pct} %, en Ajustes.`; }
   }
-  if (V.textContent !== big) { V.textContent = big; if (big) pop(V, 0, true); } $('vSub').textContent = sub || (big ? '' : 'Escribe cuánto piden'); V.dataset.v = $('vBar').dataset.v = v; $('bAsk').dataset.v = has ? v : ''; dock();
-  $('pVars').replaceChildren(...(st.vars.length > 1 ? st.vars.map((v, i) => el('button', { textContent: v.label, className: i === st.vi ? 'on' : '', onclick: () => { st.vi = i; paint(); } })) : []));
+  if (!sub && t && !st.res && !fake) sub = `Compensa hasta ${eur(tope(p))}`; else if (v === 'no' && !fake && sub) sub = `Gastada: compensa hasta ${eur(tope(p))}`;
+  if (V.textContent !== big) { V.textContent = big; if (big) pop(V, 0, true); } $('vSub').textContent = tag; st.sub = sub; V.className = big.length > 10 ? 'xs' : big.length > 7 ? 's' : ''; V.dataset.v = $('vBar').dataset.v = v; $('bAsk').dataset.v = has ? v : ''; dock();
+  const many = st.vars.length > 1; $('bVar').hidden = !many; if (many) $('bVar').textContent = st.vars[st.vi].label; else $('pVars').hidden = true;
+  $('pVars').replaceChildren(...(many ? st.vars.map((v, i) => el('button', { textContent: v.label, className: i === st.vi ? 'on' : '', onclick: () => { st.vi = i; $('pVars').hidden = true; paint(); } })) : []));
   noteUI(); wearLine(); centerLine(); psa10(); fit(); for (const t of live.tracks.values()) if (t.n > 1 && !t.back) label(t);
 }
 /** Casilla PSA 10. Con clave: mediana de ventas cerradas. Sin clave o si falla: enlace a las ventas terminadas de eBay. Nunca se estima. */
@@ -424,18 +466,20 @@ function psa10() {
   st.tenT = setTimeout(async () => {                             // espera a que la carta se quede quieta: cada consulta cuenta
     let r, bad; try { r = await fetchPsa(v, LS.pokeinvest); } catch (e) { bad = e.status === 401 ? 'PSA 10: clave no válida, revísala en Ajustes' : e.status === 429 ? 'PSA 10: consultas del mes agotadas' : 'PSA 10: fuente no disponible ahora'; }
     if (st.ten !== k) return; if (bad) return link(bad);
-    $('pPsa').href = r.url || ebay(c); const e = usdRate(); r.usd ? e ? roll('pTen', r.usd * e) : roll('pTen', r.usd, v => num2(v) + ' $') : roll('pTen', null);
+    $('pPsa').href = r.url || ebay(c); const e = usdRate(); r.usd ? e ? roll('pTen', r.usd * e, corto) : roll('pTen', r.usd, v => num2(v) + ' $') : roll('pTen', null);
     fit(); I.textContent = r.usd ? `PSA 10${c.lang === 'es' ? ' en inglés' : ''}: ${r.last ? 'última venta' + (r.date ? ' ' + new Date(r.date).toLocaleDateString('es-ES') : '') : `mediana de ${r.n} ventas en ${r.days} días`}.` : 'PSA 10: sin ventas registradas.'; N.replaceChildren(el('a', { href: 'https://www.pokeinvest.io', target: '_blank', rel: 'noopener', textContent: 'Prices by PokeInvest' }));
   }, 700);
 }
 function hide(auto) {
   const t = live.tracks.get(st.track); if (auto !== true && t?.opts.length) st.skip = { k: t.opts[0].key, t: performance.now() }; else if (st.skip) st.skip.t = performance.now();
-  st.card = null; st.lg = st.res = st.track = null; st.pinned = false; st.ask = ''; votes.clear(); $('panel').hidden = $('pad').hidden = true; $('verdict').textContent = ''; dock(); $('psa').hidden = true; hint(); say(HINT);
+  st.card = null; st.lg = st.res = st.track = null; st.pinned = false; st.ask = ''; st.read = st.tag = null; votes.clear(); $('panel').hidden = $('pad').hidden = true; $('verdict').textContent = ''; dock(); $('psa').hidden = true; hint(); say(HINT);
 }
 for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', ',', '⌫']) $('keys').append(el('button', { textContent: k, ariaLabel: k === '⌫' ? 'Borrar' : k, onclick: () => {
+  if (st.read) { st.ask = ''; st.read = null; } st.typed = st.card?.key;   // lo escrito a mano manda sobre lo leído en la etiqueta
   if (k === '⌫') st.ask = st.ask.slice(0, -1); else if (k === ',') { if (!st.ask.includes(',')) st.ask = (st.ask || '0') + ','; } else if (/,\d\d$/.test(st.ask) || st.ask.replace(/,.*/, '').length >= 6 && !st.ask.includes(',')) return; else st.ask = st.ask === '0' ? k : st.ask + k;
   paint();
 } }));
+$('bVar').onclick = () => { $('pVars').hidden = !$('pVars').hidden; };
 $('pState').onclick = () => { const o = $('pMore').hidden; $('pMore').hidden = !o; $('panel').classList.toggle('more', o); $('pState').ariaExpanded = o; };
 $('bTry').onclick = () => { $('near').hidden = true; if (live.near && cam.max >= 2 && cam.zoom === 1) $('bZoom').click(); live.blur = performance.now() + 4000; };
 $('pClose').onclick = $('bNext').onclick = () => hide();
