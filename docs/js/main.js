@@ -14,7 +14,7 @@ const $ = id => document.getElementById(id), LS = localStorage;
 const num2 = n => n.toLocaleString('es-ES', n >= 1000 ? { maximumFractionDigits: 0, useGrouping: 'always' } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur = n => n == null ? '—' : num2(n) + ' €', corto = n => n >= 100 ? Math.round(n).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €' : eur(n);
 const st = { west: 'en', lg: null, pct: Math.min(100, Math.max(1, +LS.pct || 80)), card: null, vars: [], vi: 0, ask: '', shot: '', busy: false, track: null, res: null, skip: null, pinned: false };
 const video = $('video'), votes = new Votes();
-let track, lastPsa = ''; const VERSION = 22;
+let track, lastPsa = ''; const VERSION = 23;
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
 const say = t => { if ($('status').textContent !== t) $('status').textContent = t; };
 let tt; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2200); };
@@ -118,10 +118,17 @@ function seen(m) {
 /** Dónde está ahora una carta vista en el último fotograma analizado. */
 const here = (q, a = live.at) => q.map(p => [p[0] + flow.x - a[0], p[1] + flow.y - a[1]]);
 const wide = t => { const q = t.quad, a = innerWidth, b = innerHeight; return (Math.hypot((q[1][0] - q[0][0]) * a, (q[1][1] - q[0][1]) * b) + Math.hypot((q[2][0] - q[3][0]) * a, (q[2][1] - q[3][1]) * b)) / 2; };
+/** Delante hay una carta que no se reconoce y no es la de la ficha: lo de arriba no puede pasar por suyo. Primero se atenúa y luego se quita. */
+function other(now, back) {
+  const big = !back && live.unknown.some(q => Math.hypot((q[1][0] - q[0][0]) * innerWidth, (q[1][1] - q[0][1]) * innerHeight) > innerWidth * .45 && q.every(p => p[0] > -.05 && p[0] < 1.05)); if (big) live.oddAt = now;
+  if (back || now - (live.oddAt || -1e9) > 1200) { live.odd = 0; return false; } live.odd ||= now; if (live.tracks.has(st.track) && !live.tracks.get(st.track).miss) return false;
+  const T = now - live.odd; if (st.card) { if (!st.track) return false; $('panel').classList.toggle('old', T > 700); if (T > 3000 && $('pad').hidden && !(st.ask && !st.read)) hide(true); return true; }
+  if (T < 5000) return false; say('No la reconozco: acércala o usa «Buscar»'); return true;
+}
 /** Qué carta va en la ficha de arriba: la que domina la imagen, o la que se ha tocado. */
 function pick(now) {
-  const l = [...live.tracks.values()].filter(t => !t.back && t.n > 1 && !t.miss).map(t => ({ t, w: wide(t) })).sort((a, b) => b.w - a.w); if (!l.length) { const b = backs()[0]; if (b?.far) say('Acerca la carta para ver el desgaste'); else if (!st.card) say(b ? '' : HINT); else if (b) say(''); return; }
-  const seen = l.some(x => x.t.id === st.track); if (seen) st.front = now; $('panel').classList.toggle('old', !!st.card && !!st.track && !seen && now - st.front > 700 && !backs().length); hint();   // lo de arriba ya no es la carta que se ve
+  const l = [...live.tracks.values()].filter(t => !t.back && t.n > 1 && !t.miss).map(t => ({ t, w: wide(t) })).sort((a, b) => b.w - a.w); if (!l.length) { const b = backs()[0]; if (other(now, b)) return; if (b?.far) say('Acerca la carta para ver el desgaste'); else if (!st.card) say(b ? '' : HINT); else if (b) say(''); return; }
+  live.odd = 0; const seen = l.some(x => x.t.id === st.track); if (seen) st.front = now; $('panel').classList.toggle('old', !!st.card && !!st.track && !seen && now - st.front > 700 && !backs().length); hint();   // lo de arriba ya no es la carta que se ve
   if (!st.card) say(l.length > 1 ? 'Toca la que te interese' : HINT); else say('');
   if (st.ask && !st.read || st.pinned || !$('pad').hidden) return;
   if (st.card && l.length > 2 && l[0].w < innerWidth * .42) { live.grid ||= now; if (now - live.grid > 1200 && !l.some(x => x.t.id === st.track && now - live.since < 4000)) { hide(true); return; } } else live.grid = 0;   // de vuelta a la vista de varias cartas, la ficha anterior sobra
@@ -170,8 +177,10 @@ async function readText() {
     const r = await readFrame(card);
     for (const o of R.opts) { if (r && normNum(o.num) === r.num && o.official === r.den) o.pts += 1.6 * r.w; else if (r && r.w > .7) o.pts -= .8; if (r?.code && codeScore(r.code, o.code) >= .75) o.pts += 1.2; }
     if (done()) return;
-    const body = await textLang(card, TEXT_ZONES[0]), n = add(body); if (n >= 2) west(1.6); else if (!named && h < 1 && n < .9 && w > 330 && head.junk + body.junk > 45) for (const o of R.opts) if (o.lang === 'ja') o.pts += .8;
-    if (done()) return; if (R.n >= 6 || performance.now() - R.t > 12000) { R.opts.sort((a, b) => b.pts - a.pts); ask(); }
+    const body = await textLang(card, TEXT_ZONES[0]), n = add(body), all = R.text.en + R.text.es; if (n >= 2 || all >= 3) west(1.6); else if (!named && h < 1 && n < .9 && w > 330 && head.junk + body.junk > 45) for (const o of R.opts) if (o.lang === 'ja') o.pts += .8;
+    if (done()) return;
+    if (R.n >= 3 && all >= 1.5 && R.opts.filter(o => o.lang !== 'ja').length === 1) { west(3); if (done()) return; }   // letra latina aquí y allá en tres lecturas y ninguna otra edición occidental: no hace falta insistir
+    if (R.n >= 6 || performance.now() - R.t > 12000) { R.opts.sort((a, b) => b.pts - a.pts); ask(); }
     return;
   }
   const g = st.lg, r = await textLang(card, TEXT_ZONES[[1, 0, 2][g.n % 3]]); if (st.lg !== g) return; g.en += r.en; g.es += r.es; g.n++; if (g.words) { g.en += 1.3 * wordHits(r.txt, g.words.en); g.es += 1.3 * wordHits(r.txt, g.words.es); } if (!settle() && (g.n >= 5 || performance.now() - g.t > 9000)) settle(true);
@@ -332,12 +341,12 @@ const zones = r => [r.folds.length && (r.folds.length > 1 ? r.folds.length + ' d
 const SHORT = ['Bien', 'Leve', 'Claro', 'Fuerte'], TONE = ['ok', 'ojo', 'mal', 'mal'];
 function wearLine() {
   const { back: b, front: f } = st.wear || {}, P = $('pWear'), T = live.tracks.get(st.track), B = backs()[0], busy = t => wide(t) * (full.width / innerWidth) < 460 ? 'Acércala' : 'Mirando'; if (!st.card) return;
-  const front = seenFront(); cell('cFront', 'DELANTE', st.res ? '…' : front ? SHORT[f.level] : T ? busy(T) : st.track ? 'Mirando' : '—', front ? TONE[f.level] : 'nada'); cell('cBack', 'DETRÁS', st.res ? '…' : b ? SHORT[b.level] : B ? busy(B) : st.track ? 'Gírala' : '—', b ? TONE[b.level] : 'nada');
+  const front = seenFront(); cell('cFront', 'DELANTE', front ? SHORT[f.level] : T ? busy(T) : st.track ? 'Mirando' : '—', front ? TONE[f.level] : 'nada'); cell('cBack', 'DETRÁS', b ? SHORT[b.level] : B ? busy(B) : st.track ? 'Gírala' : '—', b ? TONE[b.level] : 'nada');
   const side = (n, r) => `${n}: ${r.level ? `${LEVELS[r.level].toLowerCase()} (${zones(r)})` : 'sin marcas a la vista'}${r.view < .8 ? ', falta parte por ver' : ''}.`;
   P.textContent = [front && side('Delante', f), b && side('Detrás', b), wearLevel() > 1 && 'Compara con DESDE, no con la tendencia.', b && !b.level && b.light && 'Sobre fondo oscuro se ve mejor.', !front && !b && 'Desgaste: acerca la carta y luego gírala.'].filter(Boolean).join(' '); P.dataset.s = wearLevel() ? TONE[wearLevel()] : '';
   const d = doubts(), r = st.doubt?.result(), no = !own(st.card) || st.doubt?.n >= 99, F = $('pFake'); F.dataset.s = d.length ? 'mal' : '';
   cell('cFake', 'FALSA', d.length ? 'Sospecha' : no ? 'A mano' : r?.ready ? 'Sin avisos' : st.track ? 'Mirando' : '—', d.length ? 'mal' : r?.ready && !no ? '' : 'nada');
-  const seen = [front && f.level, b && b.level].filter(l => l != null && l !== false), top = Math.max(0, ...seen), C = $('pCond'), say = d.length ? '¿Falsa?' : seen.length ? SHORT[top] : st.res ? '…' : T ? busy(T) : st.track ? 'Mirando' : '—';
+  const seen = [front && f.level, b && b.level].filter(l => l != null && l !== false), top = Math.max(0, ...seen), C = $('pCond'), say = d.length ? '¿Falsa?' : seen.length ? SHORT[top] : T ? busy(T) : st.track ? 'Mirando' : '—';
   if (C.textContent !== say) { C.textContent = say; pop(C); } queueMicrotask(fit); C.classList.toggle('long', say.length > 6); $('kState').textContent = seen.length === 1 ? 'ESTADO 1/2' : 'ESTADO'; $('pState').dataset.s = d.length ? 'mal' : seen.length ? TONE[top] : 'nada';
   F.textContent = (d.length ? 'Posible falsa: ' + d.join('; ') + '. ' : no ? 'Falsa: no hay imagen oficial para compararla. ' : r?.ready ? r.seen[0] ? 'Falsa: los PS y los colores cuadran con la oficial, pero eso no la garantiza. ' : 'Falsa: algo tapa los PS y no los he podido comparar; los colores cuadran. ' : '') + 'Compruébalo a mano: relieve al pasar la uña en las especiales, brillo que cambia de color al inclinarla y texto nítido.';
 }
@@ -588,6 +597,14 @@ say('Preparando…'); startCamera(); draw();
   setInterval(send, 25); await text; setTimeout(offline, 1500);
   LANGS.reduce((p, l) => p.then(() => refreshSets(l)).catch(() => {}), Promise.resolve());
 })();
+/** Versión nueva: se descarga sola y se estrena en cuanto no hay nada a medias. Antes hacía falta cerrar y abrir la app otra vez. */
+function renew() {
+  let had = !!navigator.serviceWorker.controller, last = performance.now(), wait = 0; const idle = () => !st.card && !live.tracks.size && !sheetOpen() && $('pad').hidden && $('find').hidden;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && performance.now() - last > 6e5) { last = performance.now(); navigator.serviceWorker.getRegistration().then(r => r?.update()).catch(() => {}); } });
+  const go = () => { if (!had) { had = true; return; } if (wait) return; wait = setInterval(() => { if (!idle() || Date.now() - (+sessionStorage.renewed || 0) < 60000) return; clearInterval(wait); sessionStorage.renewed = Date.now(); location.reload(); }, 700); };
+  navigator.serviceWorker.addEventListener('controllerchange', go);
+}
+if ('serviceWorker' in navigator) renew();
 /** Copia para usar sin conexión: se hace cuando ya se puede escanear, para no frenar el arranque. */
 async function offline() {
   if (!('serviceWorker' in navigator)) return;

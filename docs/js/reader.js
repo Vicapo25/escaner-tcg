@@ -27,8 +27,8 @@ export async function readFrame(card) {
 }
 
 const W = s => new Set(s.split(' '));
-const EN = W('your opponent opponents the this that damage weakness resistance retreat basic stage when card cards turn energy attack attacks discard evolves from flip coin heads tails and with each during next may put into hand deck illus prize knocked takes active more all has any'),
-  ES = W('rival este esta estos dano debilidad resistencia retirada basico fase cuando carta cartas turno energia energias ataque ataques descarta evoluciona lanza moneda cara cruz los las del para una por que con cada durante proximo puedes pon tus mano baraja ilus premio fuera combate activo todos mas hace anade tiene coste'),
+const EN = W('your opponent opponents the this that damage weakness resistance retreat basic stage ability search choose number for if when card cards turn energy attack attacks discard evolves from flip coin heads tails and with each during next may put into hand deck illus prize knocked takes active more all has any'),
+  ES = W('rival este esta estos dano debilidad resistencia retirada basico fase habilidad busca elige despues barajalo barajalas barajala coloca numero cuando carta cartas turno energia energias ataque ataques descarta evoluciona lanza moneda cara cruz los las del para una por que con cada durante proximo puedes pon tus mano baraja ilus premio fuera combate activo todos mas hace anade tiene coste'),
   EN2 = W('of to is in it on as'), ES2 = W('de la el tu en su se si');
 /** Zonas con texto de reglas: pie (debilidad/retirada), cuerpo (ataques) y cabecera (Básico/Basic). */
 export const TEXT_ZONES = [[.04, .6, .96, .93], [.04, .45, .96, .66], [.03, .015, .97, .1]];

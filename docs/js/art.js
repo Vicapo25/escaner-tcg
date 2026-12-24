@@ -118,7 +118,8 @@ export async function loadBank(base, onProgress = () => {}) {
 export const idOf = i => bank.ids[i], backId = ja => bank.n - (ja ? 1 : 2);
 
 /** ¿Es esta carta? Dibujo coincidente, o parecido global muy alto y muy por delante de cualquier otra (brillos, dibujos oscuros). */
-export const sure = (sim, gap, art) => sim > .62 && art > .8 || sim > .8 && gap > .2 && art > .3;
+/* Medido en seis grabaciones reales: quitando del índice la carta buena, la mejor equivocada con parecido > .65 nunca saca más de .10 de ventaja. */
+export const sure = (sim, gap, art) => sim > .62 && art > .8 || sim > .66 && gap > .2 && art > .6 || sim > .7 && gap > .28 && art > .45 || sim > .8 && gap > .2 && art > .3;
 
 /** Parecido solo del interior del dibujo (sin marco ni plantilla). 0 si esa zona es lisa. */
 export function artSim(I, { i, z, dx, dy }) {

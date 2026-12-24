@@ -42,11 +42,20 @@ function ref(i, cap = 240) {
   asked = asked.filter(t => now - t < 60000); if (l !== 'dorso') { if (asked.length >= cap) return null; if (fresh >= 8) return undefined; fresh++; asked.push(now); } refs.set(id, undefined); load(id, urls); return undefined;   // tope por minuto (cap): que apuntar a cualquier cosa no gaste datos
 }
 const gray = F => F.L ??= grays(F);
+/* Las ya reconocidas hace poco (la página de 9 antes de acercarse a una) son las sospechosas naturales: su foto se pide por adelantado y se prueban siempre. */
+const known = new Map();
+function remember(t) { if (idOf(t.art)[0] === 'dorso') return; known.delete(t.art); known.set(t.art, performance.now()); if (known.size > 40) known.delete(known.keys().next().value); if (refs.size < 400) ref(t.art); }
+/** De las recordadas, las que encajan con esta forma aunque no estén entre las más parecidas de todo el índice. */
+function recent(r) {
+  const now = performance.now(), had = new Set(r.list.map(x => x.i)), pos = [r.z, r.dx, r.dy], out = r.list.filter(x => known.has(x.i)), more = [];
+  for (const [i, t] of known) if (now - t > 240000) known.delete(i); else if (!had.has(i)) { const f = fit(r.I, i, pos); if (f.sim > .38) more.push(f); }
+  return [...out, ...more].sort((a, b) => b.sim - a.sim).slice(0, 3);
+}
 /** Dudosa: se encaja cada candidata sobre la imagen. La buena destaca mucho; las demás se quedan en nada. */
 function verify(F, r, deep, cap) {
   /* si una candidata destaca, su foto se pide siempre; si están todas empatadas, solo mientras sobre cupo */
   const tw0 = new Set(twins(r.list[0].i, .6).map(t => t.i)), apart = r.list[0].sim - (r.list.find(x => !tw0.has(x.i))?.sim ?? 0); cap = r.cap = r.cap || (apart > .06 ? 240 : cap);
-  const t0 = performance.now(), l = r.list.filter(x => x.sim > Math.max(.38, r.sim - .22)).slice(0, deep), out = []; let wait = 0;
+  const t0 = performance.now(), near = recent(r), l = [...near, ...r.list.filter(x => !near.some(y => y.i === x.i) && x.sim > Math.max(.38, r.sim - .22)).slice(0, deep)], out = []; let wait = 0;
   for (const x of l) { const T = ref(x.i, cap); if (T === undefined) wait++; if (!T || performance.now() - t0 > 260) continue; const a = align(gray(F), refine(r.from, x), T); if (a && a.art > .42) out.push({ ...x, ...a }); }
   out.sort((a, b) => b.score - a.score); const a = out[0]; r.wait = wait; if (!a) return false; const tw = new Set(twins(a.i).map(t => t.i)), kin = out.filter(x => x !== a && !tw.has(x.i) && x.score > .6 && a.score - x.score < .15), gap = a.score - (out.find(x => !tw.has(x.i) && !kin.includes(x))?.score ?? .3);   // si otra también encaja, es el mismo dibujo en otra edición: lo decide el texto
   if (a.seen < .5 || !(a.score > .6 && gap > .12 || a.score > .5 && gap > .2)) return false; Object.assign(r, { i: a.i, gap, quad: a.quad, score: a.score, proved: true, also: kin.length ? [a, ...kin] : [] }); r.sim = Math.max(r.sim, .63); return true;
@@ -122,6 +131,7 @@ function frame(F, max, move) {
     if (best.sim > KEEP && inside(F, best.quad)) { t.quad = best.quad; t.sim = best.sim; t.miss = 0; t.n++; } else t.miss += best.sim < .35 ? 2 : 1;
   }
   for (const t of tracks) if (t.miss > 2 && t.miss < 9 && t.T && t.n > 3) lost.push({ t, until: performance.now() + 3000 }); if (lost.length > 3) lost = lost.slice(-3);
+  for (const t of tracks) if (t.n > 3 && !t.miss) remember(t);
   tracks = tracks.filter(t => t.miss < 3); recall(F); hoped(F);
   if (calm && turn % 4) return report(F, [], t0, t1);        // una carta grande y bien encajada: no hace falta buscar otras en cada fotograma
   // 2. formas nuevas con aspecto de carta
