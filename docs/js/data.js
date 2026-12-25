@@ -62,9 +62,14 @@ function label(v) {
 /** Identificador de producto en TCGplayer: sirve para pedir las ventas graduadas exactas de esa versión. */
 const tcgId = v => v?.thirdParty?.tcgplayer || Object.values(v?.pricing?.tcgplayer || {}).find(x => x?.productId)?.productId || null;
 const pos = n => typeof n === 'number' && n > 0 ? n : null;
+/** Cardmarket publica a veces una tendencia que no cuadra con sus propias ventas (Shining Jirachi a 8,79 € vendiéndose a 24-41 €). Si se aparta más de la mitad de las medias de 7 y de 30 días, vale la media más cercana y se avisa. */
+export function sane(o) {
+  if (!o?.trend || !o.avg7 || !o.avg30) return o; const lo = Math.min(o.avg7, o.avg30), hi = Math.max(o.avg7, o.avg30);
+  return Math.max(o.trend, lo) < 1 ? o : o.trend * 1.5 < lo ? { ...o, trend: lo, raro: o.trend } : o.trend > hi * 1.5 ? { ...o, trend: hi, raro: o.trend } : o;
+}
 function price(cm, holo) {
   if (!cm) return null; const s = holo ? '-holo' : '', o = { low: pos(cm['low' + s]), trend: pos(cm['trend' + s]), avg1: pos(cm['avg1' + s]), avg7: pos(cm['avg7' + s]), avg30: pos(cm['avg30' + s]), at: cm.updated, idProduct: cm.idProduct };
-  return o.trend || o.low ? o : null;
+  return o.trend || o.low ? sane(o) : null;
 }
 /** Devuelve [{label, price|null}]. Nunca inventa: si no hay dato, price = null. */
 export function variantsOf(card) {
@@ -83,10 +88,10 @@ export function variantsOf(card) {
 /** Aplica las correcciones comprobadas: precio propio con su fecha, o ninguno si el de TCGdex es de otra carta. */
 function correct(ref, vars) {
   if (ref.lang === 'ja') return vars; const k = ref.set + '/' + ref.num, f = fixed.p[k]; if (fixed.no.has(k)) return vars.map(v => ({ ...v, price: null })); if (!f) return vars;
-  const [idProduct, low, trend, avg1, avg7, avg30] = f.map(pos); return [{ label: 'Normal', tcg: null, ...vars.find(v => !v.rev), price: { low, trend, avg1, avg7, avg30, at: fixed.at, idProduct, fijo: fixed.at } }];
+  const [idProduct, low, trend, avg1, avg7, avg30] = f.map(pos); return [{ label: 'Normal', tcg: null, ...vars.find(v => !v.rev), price: sane({ low, trend, avg1, avg7, avg30, at: fixed.at, idProduct, fijo: fixed.at }) }];
 }
 /** Precio del día; si no hay red usa el último guardado y lo marca como `viejo`. EN y ES comparten ficha y precio: se guarda uno solo, para que la carta no valga dos cosas a la vez. */
-const asking = new Map(), same = ref => 'precio3-' + (ref.lang === 'ja' ? ref.key : `${ref.set}|${ref.num}`), day = v => v?.find(x => x.price?.at)?.price.at || '';
+const asking = new Map(), same = ref => 'precio4-' + (ref.lang === 'ja' ? ref.key : `${ref.set}|${ref.num}`), day = v => v?.find(x => x.price?.at)?.price.at || '';
 export function fetchPrice(ref) { const k = same(ref); if (!asking.has(k)) asking.set(k, getPrice(ref, k).finally(() => asking.delete(k))); return asking.get(k); }
 async function getPrice(ref, k) {
   const saved = await kvGet(k);

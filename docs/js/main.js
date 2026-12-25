@@ -14,7 +14,7 @@ const $ = id => document.getElementById(id), LS = localStorage;
 const num2 = n => n.toLocaleString('es-ES', n >= 1000 ? { maximumFractionDigits: 0, useGrouping: 'always' } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur = n => n == null ? '—' : num2(n) + ' €', corto = n => n >= 100 ? Math.round(n).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €' : eur(n);
 const st = { west: 'en', lg: null, pct: Math.min(100, Math.max(1, +LS.pct || 80)), card: null, vars: [], vi: 0, ask: '', shot: '', busy: false, track: null, res: null, skip: null, pinned: false };
 const video = $('video'), votes = new Votes();
-let track, lastPsa = ''; const VERSION = 29;
+let track, lastPsa = ''; const VERSION = 30;
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
 const say = t => { if ($('status').textContent !== t) $('status').textContent = t; };
 let tt; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2200); };
@@ -136,9 +136,15 @@ function other(now, back) {
   const T = now - live.odd; if (st.card) { if (!st.track) return false; if (T > 700) $('panel').classList.add('old'); if (T > 3000 && $('pad').hidden && !(st.ask && !st.read)) hide(true); return true; }
   if (T < 5000) return false; say('No la reconozco: acércala o usa «Buscar»'); return true;
 }
+/** Al sacar una carta de la carpeta para girarla se ven las de al lado y su ficha se cierra: si lo siguiente que se enseña de cerca es un dorso, es el suyo. */
+function turned(now) {
+  const p = st.past; if (!p || st.card) return; if (now - p.at > 12000) { st.past = null; return; }
+  const b = backs()[0]; if (!b || wide(b) < innerWidth * .4 || !$('pad').hidden) return; Object.assign(st, p.S, { front: now }); $('panel').classList.remove('old'); show(p.card, true);
+}
 /** Qué carta va en la ficha de arriba: la que domina la imagen, o la que se ha tocado. */
 function pick(now) {
-  const l = [...live.tracks.values()].filter(t => !t.back && t.n > 1 && !t.miss).map(t => ({ t, w: wide(t) })).sort((a, b) => b.w - a.w); if (!l.length) { const b = backs()[0]; if (other(now, b)) return; if (b?.far) say('Acerca la carta para ver el desgaste'); else if (!st.card) say(b ? '' : HINT); else if (b) say(''); return; }
+  turned(now);
+  const l = [...live.tracks.values()].filter(t => !t.back && t.n > 1 && !t.miss).map(t => ({ t, w: wide(t) })).sort((a, b) => b.w - a.w); if (!l.length) { const b = backs()[0]; if (other(now, b)) return; if (b?.far) say('Acerca la carta para ver el desgaste'); else if (!st.card) say(b ? '' : HINT); else if (b) { if (wide(b) > innerWidth * .3) $('panel').classList.remove('old'); say(''); } return; }
   live.odd = 0; const seen = l.some(x => x.t.id === st.track), away = !!st.card && !!st.track && !seen && !(backs()[0] && wide(backs()[0]) > innerWidth * .3) ? now - st.front : 0; if (seen) st.front = now; $('panel').classList.toggle('old', away > 700); hint();   // lo de arriba ya no es la carta que se ve
   if (!st.card) say(l.length > 1 ? 'Toca la que te interese' : st.skip && l[0].t.opts[0].key === st.skip.k ? 'Tócala para volver a abrirla' : HINT); else say('');
   if (st.card && l.length > 1 && $('pad').hidden && away > (st.ask && !st.read ? 5000 : 1500)) { hide(true); return; }   // se ha pasado a otras cartas: la que se tocó ya no pinta nada arriba
@@ -381,7 +387,7 @@ const SHORT = ['Bien', 'Leve', 'Claro', 'Fuerte'], TONE = ['ok', 'ojo', 'mal', '
 function wearLine() {
   const { back: b, front: f } = st.wear || {}, P = $('pWear'), T = live.tracks.get(st.track), B = backs()[0], busy = t => wide(t) * (full.width / innerWidth) < 460 ? 'Acércala' : 'Mirando'; if (!st.card) return;
   const front = seenFront(); cell('cFront', 'DELANTE', front ? SHORT[f.level] : T ? busy(T) : st.track ? 'Mirando' : '—', front ? TONE[f.level] : 'nada'); cell('cBack', 'DETRÁS', b ? SHORT[b.level] : B ? busy(B) : st.track ? 'Gírala' : '—', b ? TONE[b.level] : 'nada');
-  const side = (n, r) => `${n}: ${r.level ? `${LEVELS[r.level].toLowerCase()} (${zones(r)})` : 'sin marcas a la vista'}${r.view < .8 ? ', falta parte por ver' : ''}.`;
+  const side = (n, r) => `${n}: ${r.level ? `${LEVELS[r.level].toLowerCase()} (${zones(r)})` : 'sin marcas a la vista'}${r.view < .8 ? ', falta parte por ver' : r.veil ? ', pero la funda brilla y tapa parte del filo: inclínala' : ''}.`;
   P.textContent = [front && side('Delante', f), b && side('Detrás', b), wearLevel() > 1 && 'Compara con DESDE, no con la tendencia.', b && !b.level && b.light && 'Sobre fondo oscuro se ve mejor.', !front && !b && 'Desgaste: acerca la carta y luego gírala.'].filter(Boolean).join(' '); P.dataset.s = wearLevel() ? TONE[wearLevel()] : '';
   const d = doubts(), r = st.doubt?.result(), no = !own(st.card) || st.doubt?.n >= 99, F = $('pFake'); F.dataset.s = d.length ? 'mal' : '';
   cell('cFake', 'FALSA', d.length ? 'Sospecha' : no ? 'A mano' : r?.ready ? 'Sin avisos' : st.track ? 'Mirando' : '—', d.length ? 'mal' : r?.ready && !no ? '' : 'nada');
@@ -452,6 +458,7 @@ function header() {
 }
 const noteUI = () => { const c = st.card; $('pNote').textContent = [st.read && !st.sure && 'comprueba el precio leído', st.sub, $('langs').dataset.auto === 'duda' ? 'idioma sin confirmar: el precio es el mismo en EN y ES' : [c.lang === 'es' && !st.read && 'precio general, no específico del español', st.old && `sin conexión, precio del ${new Date(st.old).toLocaleDateString('es-ES')}`, !st.load && !st.fail && st.vars?.length && !price() && 'no hay un precio fiable de esta carta', price()?.fijo && `dato del ${price().fijo.split('-').reverse().slice(0, 2).join('/')}`].filter(Boolean).join(' · ')].filter(Boolean).join(' · '); };
 async function show(c, keep) {
+  st.past = null;
   const my = st.card = c; st.vars = []; st.vi = 0; st.fail = false; if (!keep) { st.ask = ''; st.read = st.tag = null; st.looks = 0; } say('');
   st.lg = null; if (!keep) { st.res = null; st.wear = st.cen = st.keep = st.doubt = null; st.front = st.track ? performance.now() : 0; } $('langs').dataset.auto = ''; header();
   $('pImg').onerror = null; $('panel').classList.toggle('man', !st.track); $('langs').classList.remove('open');
@@ -507,7 +514,7 @@ function paint() {
   const p = price(), a = askN(), has = a > 0, t = p?.trend, V = $('verdict');
   $('pLow').replaceChildren(...euro(st.load ? '…' : eur(p?.low))); roll('pTrend', st.load ? null : t, corto, st.load ? '…' : '—');
   askUI();
-  $('pAvg').textContent = st.load || !p ? '' : `Tendencia ${eur(p.trend)}. Media de venta: ` + [[30, p.avg30], [7, p.avg7], [1, p.avg1]].map(([d, v]) => `${d} d ${v == null ? '—' : num2(v)}`).join(' · ') + '\u00a0€';
+  $('pAvg').textContent = st.load || !p ? '' : (p.raro ? `Ojo: la tendencia de Cardmarket (${eur(p.raro)}) no cuadra con sus ventas; uso la media, ${eur(p.trend)}. Media de venta: ` : `Tendencia ${eur(p.trend)}. Media de venta: `) + [[30, p.avg30], [7, p.avg7], [1, p.avg1]].map(([d, v]) => `${d} d ${v == null ? '—' : num2(v)}`).join(' · ') + '\u00a0€';
   const fake = doubts().length > 0; let v = '', big = '', sub = '', tag = ''; $('pWhy').textContent = '';
   if (!st.load) {
     if (fake) { v = 'no'; big = 'POSIBLE FALSA'; sub = 'toca ESTADO para ver por qué'; } else if (st.fail) big = 'Sin conexión'; else if (!t) big = 'Sin precio'; else if (st.res) { big = has ? '…' : ''; tag = has ? 'EDICIÓN' : ''; }
@@ -546,6 +553,7 @@ function grades() {
 }
 function hide(auto) {
   const t = live.tracks.get(st.track); if (auto !== true && t?.opts.length) st.skip = { k: t.opts[0].key, t: performance.now() }; else if (st.skip) st.skip.t = performance.now();
+  if (auto === true && st.card && st.track) { const { card, track, wear, cen, keep, doubt, shot, ask, read, tag, typed } = st; st.past = { at: performance.now(), card, S: { track, wear, cen, keep, doubt, shot, ask, read, tag, typed } }; }
   st.card = null; st.lg = st.res = st.track = null; st.pinned = false; st.ask = ''; st.read = st.tag = null; votes.clear(); $('panel').hidden = $('pad').hidden = true; $('verdict').textContent = ''; dock(); $('psa').hidden = true; hint(); say(HINT);
 }
 for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', ',', '⌫']) $('keys').append(el('button', { textContent: k, ariaLabel: k === '⌫' ? 'Borrar' : k, onclick: () => {

@@ -53,7 +53,7 @@ h1{flex:0 1 auto;min-width:0;font-size:16px;line-height:24px;font-weight:800;ove
 #panel #pState{border-radius:0}@media (max-width:350px){#row{gap:5px}#panel #vBar{min-width:70px;padding:0 5px}#verdict.s{font-size:12px}#verdict{font-size:14px}}#pState b.long{font-size:calc(var(--f,18px) - 3.5px)}
 [data-s=ok]>b{color:#46f093}[data-s=ojo]>b{color:#ffc85c}[data-s=mal]>b{color:#ff8f88}
 .notes{min-height:14px;display:flex;gap:0 10px;align-items:baseline;justify-content:space-between}.info{font-size:10px;line-height:14px;opacity:.85;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}.info:empty{display:none}#pNote{overflow:hidden;text-overflow:ellipsis}#pTenNote{flex:none;margin-left:auto}
-#pMore{margin-top:8px;display:grid;gap:5px;max-height:44vh;overflow:auto;touch-action:pan-y}#pMore p{font-size:13px;line-height:1.35;font-weight:700}#pMore p:empty{display:none}#pMore [data-s=mal]{color:#ffb3aa}
+#pMore{margin-top:8px;display:grid;gap:5px;max-height:50vh;overflow:auto;touch-action:pan-y}#pMore p{font-size:13px;line-height:1.35;font-weight:700}#pMore p:empty{display:none}#pMore [data-s=mal]{color:#ffb3aa}
 #near{position:fixed;z-index:3;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 96px);display:flex;align-items:center;gap:4px;font-size:14px;font-weight:700;white-space:nowrap}#near button{min-height:40px;padding:0 12px;text-decoration:underline;text-underline-offset:3px;font-weight:800}
 /* abajo: veredicto, teclado y botones, en una sola columna */
 #dock{position:fixed;z-index:4;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:stretch;padding:0 8px calc(var(--sb) + 4px)}
