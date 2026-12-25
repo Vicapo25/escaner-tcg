@@ -14,7 +14,7 @@ const $ = id => document.getElementById(id), LS = localStorage;
 const num2 = n => n.toLocaleString('es-ES', n >= 1000 ? { maximumFractionDigits: 0, useGrouping: 'always' } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur = n => n == null ? '—' : num2(n) + ' €', corto = n => n >= 100 ? Math.round(n).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €' : eur(n);
 const st = { west: 'en', lg: null, pct: Math.min(100, Math.max(1, +LS.pct || 80)), card: null, vars: [], vi: 0, ask: '', shot: '', busy: false, track: null, res: null, skip: null, pinned: false };
 const video = $('video'), votes = new Votes();
-let track, lastPsa = ''; const VERSION = 30;
+let track, lastPsa = ''; const VERSION = 31;
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
 const say = t => { if ($('status').textContent !== t) $('status').textContent = t; };
 let tt; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2200); };
@@ -370,10 +370,10 @@ function readFar(now) {
   if (sheetOpen() || document.hidden || !video.videoWidth || video.readyState < 2) return; const l = toFar(now); if (!l) return; follow(); const [x, y, w, h] = view();
   live.farAt = now; for (const t of l) { t.eyes = (t.eyes || 0) + 1; t.eyed = now; } sendTags(video, l, l.map(t => spot(here(t.quad, t.at).map(p => [x + p[0] * w, y + p[1] * h]), video.videoWidth, video.videoHeight)), 'lejos', live.tracks.size > 1 ? .1 : null);
 }
-/** Una pegatina sobre la carta: lo ya mirado debajo de ella se descarta y se vuelve a empezar sin esa zona. */
+/** Una pegatina sobre la carta: lo ya mirado debajo de ella se descarta; el resto vale. */
 function covered(t, z) {
   st.looks = (st.looks || 0) + 1; if (!t) return; if (!z || z[2] < 0 || z[0] > 1 || z[3] < 0 || z[1] > 1) { if (t.cover && ++t.bare > 5) t.cover = null; return; }
-  t.bare = 0; if (!t.cover) { t.wear = new Wear(true); t.res = st.doubt = null; if (st.wear) st.wear.front = null; } t.cover = z;
+  t.bare = 0; if (!t.cover) { st.doubt = null; t.res = t.wear.n ? t.wear.forget(z).result() : null; if (st.wear?.front) st.wear.front = t.res; } t.cover = z;
 }
 function tagSeen({ data: m }) {
   live.tagging = false; if (m.error) { console.warn(m.error); live.tagged = live.farAt = Infinity; return; } live.each = m.ms / m.l.length; if (m.key === 'lejos') return m.l.forEach(farSeen); Object.assign(m, m.l[0]); if (!st.card || m.key !== st.card.key || m.id !== st.track) return; covered(live.tracks.get(m.id), m.r?.boxes?.[0]); if (st.typed === m.key || st.ask && !st.read || !$('pad').hidden) return;
@@ -388,7 +388,7 @@ function wearLine() {
   const { back: b, front: f } = st.wear || {}, P = $('pWear'), T = live.tracks.get(st.track), B = backs()[0], busy = t => wide(t) * (full.width / innerWidth) < 460 ? 'Acércala' : 'Mirando'; if (!st.card) return;
   const front = seenFront(); cell('cFront', 'DELANTE', front ? SHORT[f.level] : T ? busy(T) : st.track ? 'Mirando' : '—', front ? TONE[f.level] : 'nada'); cell('cBack', 'DETRÁS', b ? SHORT[b.level] : B ? busy(B) : st.track ? 'Gírala' : '—', b ? TONE[b.level] : 'nada');
   const side = (n, r) => `${n}: ${r.level ? `${LEVELS[r.level].toLowerCase()} (${zones(r)})` : 'sin marcas a la vista'}${r.view < .8 ? ', falta parte por ver' : r.veil ? ', pero la funda brilla y tapa parte del filo: inclínala' : ''}.`;
-  P.textContent = [front && side('Delante', f), b && side('Detrás', b), wearLevel() > 1 && 'Compara con DESDE, no con la tendencia.', b && !b.level && b.light && 'Sobre fondo oscuro se ve mejor.', !front && !b && 'Desgaste: acerca la carta y luego gírala.'].filter(Boolean).join(' '); P.dataset.s = wearLevel() ? TONE[wearLevel()] : '';
+  P.textContent = [front && side('Delante', f), b && side('Detrás', b), wearLevel() > 1 && 'Compara con DESDE, no con VALE.', b && !b.level && b.light && 'Sobre fondo oscuro se ve mejor.', !front && !b && 'Desgaste: acerca la carta y luego gírala.'].filter(Boolean).join(' '); P.dataset.s = wearLevel() ? TONE[wearLevel()] : '';
   const d = doubts(), r = st.doubt?.result(), no = !own(st.card) || st.doubt?.n >= 99, F = $('pFake'); F.dataset.s = d.length ? 'mal' : '';
   cell('cFake', 'FALSA', d.length ? 'Sospecha' : no ? 'A mano' : r?.ready ? 'Sin avisos' : st.track ? 'Mirando' : '—', d.length ? 'mal' : r?.ready && !no ? '' : 'nada');
   const seen = [front && f.level, b && b.level].filter(l => l != null && l !== false), top = Math.max(0, ...seen), C = $('pCond'), say = d.length ? '¿Falsa?' : seen.length ? SHORT[top] : T ? busy(T) : st.track ? 'Mirando' : '—';
@@ -470,9 +470,9 @@ async function show(c, keep) {
 const price = () => st.vars[st.vi]?.price || null;
 const askN = () => st.ask ? parseFloat(st.ask.replace(',', '.')) : NaN;
 export const compensa = (piden, tendencia, pct) => Math.round(piden * 100) <= Math.floor(tendencia * pct + 1e-6);
-/** 'si', 'no' u 'ojo'. Con el dorso claramente gastado nunca sale verde: la tendencia es de cartas en buen estado, así que por encima de DESDE no compensa y por debajo hay que mirarla. */
+/** 'si', 'no' u 'ojo'. Con el dorso claramente gastado nunca sale verde: VALE es sobre todo de cartas en buen estado, así que por encima de DESDE no compensa y por debajo hay que mirarla. */
 export const veredicto = (piden, p, pct, nivel = 0) => !compensa(piden, p.trend, pct) ? 'no' : nivel < 2 ? 'si' : p.low && piden > p.low ? 'no' : 'ojo';
-/** Lo máximo que compensa pagar: tu límite sobre la tendencia y, si la carta está gastada, nunca más que DESDE. */
+/** Lo máximo que compensa pagar: tu límite sobre lo que se vende y, si la carta está gastada, nunca más que DESDE. */
 const tope = p => { const m = Math.floor(p.trend * st.pct + 1e-6) / 100; return wearLevel() > 1 && p.low ? Math.min(m, p.low) : m; };
 const SAYS = { si: 'COMPRAR', no: 'NO COMPRAR', ojo: 'MÍRALA BIEN' };
 /** Cuentakilómetros: cada cifra es un rodillo que gira y encaja. Lo mueve la tarjeta gráfica (solo `transform`), así que no se traba aunque la app esté analizando la carta. Al parar queda texto normal. */
@@ -514,11 +514,11 @@ function paint() {
   const p = price(), a = askN(), has = a > 0, t = p?.trend, V = $('verdict');
   $('pLow').replaceChildren(...euro(st.load ? '…' : eur(p?.low))); roll('pTrend', st.load ? null : t, corto, st.load ? '…' : '—');
   askUI();
-  $('pAvg').textContent = st.load || !p ? '' : (p.raro ? `Ojo: la tendencia de Cardmarket (${eur(p.raro)}) no cuadra con sus ventas; uso la media, ${eur(p.trend)}. Media de venta: ` : `Tendencia ${eur(p.trend)}. Media de venta: `) + [[30, p.avg30], [7, p.avg7], [1, p.avg1]].map(([d, v]) => `${d} d ${v == null ? '—' : num2(v)}`).join(' · ') + '\u00a0€';
+  $('pAvg').textContent = st.load || !p ? '' : (p.tend ? `VALE sale de lo vendido en Cardmarket. Tendencia ${eur(p.tend)}${p.raro ? ', que no cuadra con sus ventas' : ''}. Media vendida: ` : `Tendencia ${eur(p.trend)}. Media vendida: `) + [[30, p.avg30], [7, p.avg7], [1, p.avg1]].map(([d, v]) => `${d} d ${v == null ? '—' : num2(v)}`).join(' · ') + '\u00a0€';
   const fake = doubts().length > 0; let v = '', big = '', sub = '', tag = ''; $('pWhy').textContent = '';
   if (!st.load) {
     if (fake) { v = 'no'; big = 'POSIBLE FALSA'; sub = 'toca ESTADO para ver por qué'; } else if (st.fail) big = 'Sin conexión'; else if (!t) big = 'Sin precio'; else if (st.res) { big = has ? '…' : ''; tag = has ? 'EDICIÓN' : ''; }
-    else if (has) { v = veredicto(a, p, st.pct, wearLevel()); big = SAYS[v]; const k = Math.round(a / t * 100) + ' %'; tag = k; sub = v === 'no' && compensa(a, t, st.pct) ? `gastada y más cara que DESDE (${eur(p.low)})` : v === 'ojo' ? 'buen precio, pero tiene desgaste' : ''; $('pWhy').textContent = `Piden el ${k} de la tendencia. Tu límite es el ${st.pct} %, en Ajustes.`; }
+    else if (has) { v = veredicto(a, p, st.pct, wearLevel()); big = SAYS[v]; const k = Math.round(a / t * 100) + ' %'; tag = k; sub = v === 'no' && compensa(a, t, st.pct) ? `gastada y más cara que DESDE (${eur(p.low)})` : v === 'ojo' ? 'buen precio, pero tiene desgaste' : ''; $('pWhy').textContent = `Piden el ${k} de lo que se vende. Tu límite es el ${st.pct} %, en Ajustes.`; }
   }
   if (!big && !has && !st.fail) { tag = 'PAGA HASTA'; big = t && !st.load && !st.res ? corto(tope(p)) : '…'; } else if (!sub && t && !st.res && !fake) sub = `Compensa hasta ${eur(tope(p))}`; else if (v === 'no' && !fake && sub) sub = `Gastada: compensa hasta ${eur(tope(p))}`;
   if (V.textContent !== big) { V.textContent = big; if (v) pop(V, 0, true); } $('vSub').textContent = tag; st.sub = sub; V.className = big.length > 10 ? 'xs' : big.length > 7 ? 's' : ''; V.dataset.v = $('vBar').dataset.v = v; $('bAsk').dataset.v = has ? v : ''; dock();
