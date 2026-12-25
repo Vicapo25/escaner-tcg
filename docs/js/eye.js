@@ -1,5 +1,5 @@
 // Worker: recibe fotogramas pequeños y devuelve las cartas que ve, ya identificadas y seguidas.
-import { SW, SH, backId, loadBank, integral, findArt, fit, twins, idOf, artSim, sure } from './art.js';
+import { SW, SH, backId, loadBank, integral, findArt, fit, twins, across, idOf, artSim, sure } from './art.js';
 import { findQuads, warp, homography, at, center, dist } from './see.js';
 import { align, grays, template, templateFrom, TW, TH } from './align.js';
 
@@ -109,9 +109,13 @@ function gaps(F) {
   return out;
 }
 
+const pairs = new Map();
+/** Con la carta entera no se ha encontrado su pareja en el otro mundo (japonesa ↔ occidental): se busca solo por el dibujo. */
+const other = i => { if (!pairs.has(i)) { if (pairs.size > 300) pairs.clear(); pairs.set(i, across(i).slice(0, 4)); } return pairs.get(i); };
 function setCard(t, r) {
   const tw = twins(r.i), sims = new Map(r.list.map(x => [x.i, x.sim]));
   for (const x of r.also) if (!tw.some(y => y.i === x.i)) tw.push({ i: x.i, same: x.sim });
+  const ja = idOf(r.i)[0] === 'ja', near = x => (idOf(x.i)[0] === 'ja') !== ja && (sims.has(x.i) ? sims.get(x.i) >= r.sim - .14 : x.same >= .85); if (idOf(r.i)[0] !== 'dorso' && !tw.some(near)) for (const x of other(r.i)) { sims.delete(x.i); const y = tw.find(y => y.i === x.i); if (y) y.same = .9; else tw.push({ i: x.i, same: .9 }); }
   t.art = r.i; t.sim = r.sim; t.gap = r.gap; t.quad = r.quad; t.ids = tw.map(x => [...idOf(x.i), sims.get(x.i) ?? 0, x.same]).sort((a, b) => b[3] - a[3] || b[4] - a[4]); t.miss = 0; if (r.proved) { t.proved = true; t.score = r.score; } if (lost.some(x => x.t.art !== r.i)) { if (idOf(r.i)[0] !== 'dorso') lost = []; } const old = lost.find(x => x.t.art === r.i); if (old) { t.id = old.t.id; t.n = Math.max(t.n, 2); lost = lost.filter(x => x !== old); } return t;
 }
 const find = ([l, s, n]) => { for (let i = 0, N = backId(true) + 1; i < N; i++) { const x = idOf(i); if (x[0] === l && x[1] === s && x[2] === n) return i; } return -1; };

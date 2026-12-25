@@ -14,7 +14,7 @@ const $ = id => document.getElementById(id), LS = localStorage;
 const num2 = n => n.toLocaleString('es-ES', n >= 1000 ? { maximumFractionDigits: 0, useGrouping: 'always' } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur = n => n == null ? '—' : num2(n) + ' €', corto = n => n >= 100 ? Math.round(n).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €' : eur(n);
 const st = { west: 'en', lg: null, pct: Math.min(100, Math.max(1, +LS.pct || 80)), card: null, vars: [], vi: 0, ask: '', shot: '', busy: false, track: null, res: null, skip: null, pinned: false };
 const video = $('video'), votes = new Votes();
-let track, lastPsa = ''; const VERSION = 28;
+let track, lastPsa = ''; const VERSION = 29;
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
 const say = t => { if ($('status').textContent !== t) $('status').textContent = t; };
 let tt; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2200); };
@@ -72,7 +72,7 @@ function patch(g, q, dx = 0, dy = 0) {
 const alike = (a, b) => { let s = 0; for (let i = 0; i < 80; i++) s += a[i] * b[i]; return s; };
 /** Al pasar la página, el reconocedor tarda un poco en enterarse: el precio se va en cuanto debajo ya no está el mismo dibujo, y vuelve si vuelve. */
 function stays(g) {
-  for (const t of live.tracks.values()) { if (!t.sig || !t.el) continue; const q = here(t.quad, t.at); let b = -1; for (const [x, y] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { b = Math.max(b, alike(t.sig, patch(g, q, x, y))); if (b > .7) break; } t.like = b; t.gone = b < .45 ? (t.gone || 0) + 1 : 0; t.el.classList.toggle('ya', t.gone > 1); }
+  for (const t of live.tracks.values()) { if (!t.sig || !t.el) continue; const q = here(t.quad, t.at); let b = -1; for (const [x, y] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { b = Math.max(b, alike(t.sig, patch(g, q, x, y))); if (b > .7) break; } t.like = b; t.gone = b < .45 ? (t.gone || 0) + 1 : 0; t.el.classList.toggle('ya', t.gone > 1 || !!t.ok && Math.hypot((flow.x - t.ok[0]) * innerWidth, (flow.y - t.ok[1]) * innerHeight) > wide(t) * .6); }   // tampoco si la imagen ha corrido más de media carta sin que nadie haya vuelto a verla
 }
 function follow() {
   if (video.currentTime === flow.t || video.readyState < 2) return; flow.t = video.currentTime; const Q = [...live.tracks.values()].flatMap(t => t.draw); if (!Q.length) { flow.prev = null; return; }
@@ -119,9 +119,9 @@ function seen(m) {
     keep.add(c.id); let t = live.tracks.get(c.id), g = !t && live.gone.get(c.id);
     if (g) { t = g; live.gone.delete(c.id); Object.assign(t, { el: null, fix: null, draw: here(c.quad), was: [flow.x, flow.y] }); live.tracks.set(c.id, t); }   // se había perdido un momento: conserva todo lo visto
     if (!t && c.ids[0][0] === 'dorso') { const ja = c.ids[0][1] === 'ja', k = st.keep?.back, mine = k && k.ja === ja && st.card && now - (st.front || -1e9) < 30000; t = { id: c.id, back: true, ja, opts: [], card: null, wear: mine ? k.wear : new Wear(ja), cen: mine ? k.cen : null, draw: here(c.quad), was: [flow.x, flow.y] }; live.tracks.set(c.id, t); }   // el dorso japonés tiene el borde dorado: se mide como un frontal
-    if (!t) { const opts = options(c.ids); if (!opts.length) { keep.delete(c.id); continue; } t = { id: c.id, opts, card: opts.length === 1 ? opts[0] : null, wear: new Wear(true), draw: here(c.quad), was: [flow.x, flow.y] }; const k = st.keep?.front; if (k && k.key === opts[0].key) { t.wear = k.wear; t.cen = k.cen; t.res = k.res; } const m = live.memo.get(idOf(opts[0])); if (m && now - m.at < 90000) t.card = m.card; const o = [...live.gone.values()].reverse().find(o => !o.back && o.opts[0] && idOf(o.opts[0]) === idOf(opts[0])); if (o) { t.card ??= o.card; t.text = o.text; t.west = o.west; if (t.west) t.opts = t.opts.filter(x => x.lang !== 'ja'); t.V = o.V; t.ask = o.ask; t.eyes = o.eyes; t.eyed = o.eyed; } live.tracks.set(c.id, t); }
+    if (!t) { const opts = options(c.ids); if (!opts.length) { keep.delete(c.id); continue; } t = { id: c.id, opts, card: opts.length === 1 ? opts[0] : null, wear: new Wear(true), draw: here(c.quad), was: [flow.x, flow.y] }; const k = st.keep?.front; if (k && k.key === opts[0].key) { t.wear = k.wear; t.cen = k.cen; t.res = k.res; } const m = live.memo.get(idOf(opts[0])); if (m && now - m.at < 90000) t.card = m.card; const o = [...live.gone.values(), ...[...live.tracks.values()].filter(o => o.miss)].reverse().find(o => !o.back && o.opts[0] && idOf(o.opts[0]) === idOf(opts[0])); if (o) { t.card ??= o.card; t.text = o.text; t.west = o.west; if (t.west) t.opts = t.opts.filter(x => x.lang !== 'ja'); t.V = o.V; t.ask = o.ask; t.eyes = o.eyes; t.eyed = o.eyed; } live.tracks.set(c.id, t); }
     if (t.fix) c.quad = c.quad.map((p, i) => [p[0] + t.fix[i][0], p[1] + t.fix[i][1]]);
-    Object.assign(t, { quad: c.quad, at: live.at, miss: c.miss, n: c.n, part: c.part, crisp: c.crisp, src: c.ids[0] }); if (c.crisp) t.best = Math.max((t.best || 0) * .995, c.crisp); if (!c.miss && live.gray) t.sig = patch(live.gray, c.quad); if (t.n > 1) label(t);
+    Object.assign(t, { quad: c.quad, at: live.at, miss: c.miss, n: c.n, part: c.part, crisp: c.crisp, src: c.ids[0] }); if (c.crisp) t.best = Math.max((t.best || 0) * .995, c.crisp); if (!c.miss) t.ok = live.at; if (!c.miss && live.gray) t.sig = patch(live.gray, c.quad); if (t.n > 1) label(t);
   }
   for (const [id, t] of live.tracks) if (!keep.has(id)) { t.el?.remove(); live.tracks.delete(id); t.lost = now; live.gone.set(id, t); } for (const [id, t] of live.gone) if (now - t.lost > 10000) live.gone.delete(id);
   if (live.look) look(now, live.look); if (live.print) comparePrints(live.print); if (live.check) checkFake(live.check); if (live.tag) readTag(live.tag, now); sharp(now); far(); { const n = [...live.tracks.values()].filter(t => !t.miss).length; $('count').textContent = n ? n + (n === 1 ? ' carta' : ' cartas') : ''; } stars(); if (!sheetOpen()) { pick(now); const T = live.tracks.get(st.track); if (st.res && T && !T.miss && now - st.res.t > 12000) return ask(); if (st.lg && now - st.lg.t > 9000) settle(true); const W = !live.text && doubt(now); if (W) { live.ocr = true; readWest(W).catch(e => console.warn(e)).finally(() => { live.ocr = false; W.askAt = performance.now(); }); } else if (live.text && !live.ocr && !comparing()) { live.ocr = true; const t0 = performance.now(); readText().catch(e => console.warn(e)).finally(() => { live.ocr = false; live.took = Math.round(performance.now() - t0); }); } }
@@ -140,7 +140,7 @@ function other(now, back) {
 function pick(now) {
   const l = [...live.tracks.values()].filter(t => !t.back && t.n > 1 && !t.miss).map(t => ({ t, w: wide(t) })).sort((a, b) => b.w - a.w); if (!l.length) { const b = backs()[0]; if (other(now, b)) return; if (b?.far) say('Acerca la carta para ver el desgaste'); else if (!st.card) say(b ? '' : HINT); else if (b) say(''); return; }
   live.odd = 0; const seen = l.some(x => x.t.id === st.track), away = !!st.card && !!st.track && !seen && !(backs()[0] && wide(backs()[0]) > innerWidth * .3) ? now - st.front : 0; if (seen) st.front = now; $('panel').classList.toggle('old', away > 700); hint();   // lo de arriba ya no es la carta que se ve
-  if (!st.card) say(l.length > 1 ? 'Toca la que te interese' : HINT); else say('');
+  if (!st.card) say(l.length > 1 ? 'Toca la que te interese' : st.skip && l[0].t.opts[0].key === st.skip.k ? 'Tócala para volver a abrirla' : HINT); else say('');
   if (st.card && l.length > 1 && $('pad').hidden && away > (st.ask && !st.read ? 5000 : 1500)) { hide(true); return; }   // se ha pasado a otras cartas: la que se tocó ya no pinta nada arriba
   if (st.ask && !st.read || st.pinned || !$('pad').hidden) return;
   if (st.card && l.length > 2 && l[0].w < innerWidth * .42) { live.grid ||= now; if (now - live.grid > 1200 && !l.some(x => x.t.id === st.track && now - live.since < 4000)) { hide(true); return; } } else live.grid = 0;   // de vuelta a la vista de varias cartas, la ficha anterior sobra
@@ -195,7 +195,9 @@ async function readText() {
     if (R.n >= 6 || performance.now() - R.t > 12000) { R.opts.sort((a, b) => b.pts - a.pts); ask(); }
     return;
   }
-  const g = st.lg, r = await textLang(card, TEXT_ZONES[[1, 0, 2][g.n % 3]]); if (st.lg !== g) return; g.en += r.en; g.es += r.es; g.n++; if (g.words) { g.en += 1.3 * wordHits(r.txt, g.words.en); g.es += 1.3 * wordHits(r.txt, g.words.es); } if (!settle() && (g.n >= 5 || performance.now() - g.t > 9000)) settle(true);
+  const g = st.lg, N = ['en', 'es'].map(l => byId(l, st.card.set, st.card.num)?.name || ''), two = N[0] !== N[1] && N[1] && byId('es', st.card.set, st.card.num).src === 'es', z = (two ? [2, 0, 1] : [0, 1, 2])[g.n % 3], r = await textLang(card, TEXT_ZONES[z]); if (st.lg !== g) return;
+  if (z === 2 && two) { const [a, b] = N.map(n => codeScore(r.txt, n)); if (Math.max(a, b) > .7 && Math.abs(a - b) > .2) g[a > b ? 'en' : 'es'] += 3; }   // «Jirachi Luminoso» o «Shining Jirachi»
+  g.en += r.en; g.es += r.es; g.n++; if (g.words) { g.en += 1.3 * wordHits(r.txt, g.words.en); g.es += 1.3 * wordHits(r.txt, g.words.es); } if (!settle() && (g.n >= 5 || performance.now() - g.t > 9000)) settle(true);
 }
 /* Idioma y edición sin leer: la carta se compara con las imágenes de catálogo donde esas imágenes son distintas. Es mucho más rápido que leer el texto, que queda para cuando falta alguna imagen. */
 let printer;
@@ -325,7 +327,7 @@ function centerLine() {
 let tagger;
 /** Ancho de la carta en px de la cámara, que es lo que decide si se lee una etiqueta; el de la pantalla no dice nada. */
 const grain = t => wide(t) / innerWidth * Math.min(1440, view()[2]);
-const toTag = now => { if (live.tagging) return null; const t = st.card && live.tracks.get(st.track); return t && !st.load && !t.back && !t.miss && t.n > 2 && (!(st.looks > 2) || st.typed !== st.card.key && $('pad').hidden && !(st.ask && !st.read)) && now - (live.tagged || 0) > (st.read ? st.sure ? 1500 : 500 : 200) && grain(t) > 130 ? t : null; };
+const toTag = now => { if (live.tagging) return null; const t = st.card && live.tracks.get(st.track); return t && !st.load && !t.back && !t.miss && t.n > 2 && (!(st.looks > 2) || st.typed !== st.card.key && $('pad').hidden && !(st.ask && !st.read)) && now - (live.tagged || 0) > (st.read && st.sure ? 1500 : 200) && grain(t) > 130 ? t : null; };
 /** Con varias cartas a la vista se miran todas las que quepan en cada pasada, también con una abierta: antes las que ya han enseñado un precio. */
 const toFar = now => { if (live.tagging || now - (live.farAt || 0) < 150) return null; const l = [...live.tracks.values()].filter(t => !t.back && !t.miss && t.n > 1 && t.part > .9 && !t.ask?.sure && !(st.card && t.id === st.track) && grain(t) > 130 && now - (t.eyed || 0) > 250 && ((t.eyes || 0) < (t.V?.some(Boolean) ? 9 : 3) || now - t.eyed > 5000)).sort((a, b) => turn(a) - turn(b)); return l.length ? l.slice(0, Math.max(1, Math.min(6, Math.round(220 / (live.each || 110))))) : null; };
 const turn = t => (t.eyes || 0) - (t.V?.some(Boolean) ? 1.5 : 0);
@@ -448,7 +450,7 @@ function header() {
   const c = st.card; $('pName').textContent = c.name; $('pMeta').textContent = [numLabel(c), c.setName].join(' · ');
   noteUI(); langUI(c.lang);
 }
-const noteUI = () => { const c = st.card; $('pNote').textContent = [st.read && !st.sure && 'comprueba el precio leído', st.sub, $('langs').dataset.auto === 'duda' ? 'idioma sin confirmar: el precio es el mismo en EN y ES' : [c.lang === 'es' && 'precio general, no específico del español', st.old && `sin conexión, precio del ${new Date(st.old).toLocaleDateString('es-ES')}`, !st.load && !st.fail && st.vars?.length && !price() && 'no hay un precio fiable de esta carta', price()?.fijo && `dato del ${price().fijo.split('-').reverse().slice(0, 2).join('/')}`].filter(Boolean).join(' · ')].filter(Boolean).join(' · '); };
+const noteUI = () => { const c = st.card; $('pNote').textContent = [st.read && !st.sure && 'comprueba el precio leído', st.sub, $('langs').dataset.auto === 'duda' ? 'idioma sin confirmar: el precio es el mismo en EN y ES' : [c.lang === 'es' && !st.read && 'precio general, no específico del español', st.old && `sin conexión, precio del ${new Date(st.old).toLocaleDateString('es-ES')}`, !st.load && !st.fail && st.vars?.length && !price() && 'no hay un precio fiable de esta carta', price()?.fijo && `dato del ${price().fijo.split('-').reverse().slice(0, 2).join('/')}`].filter(Boolean).join(' · ')].filter(Boolean).join(' · '); };
 async function show(c, keep) {
   const my = st.card = c; st.vars = []; st.vi = 0; st.fail = false; if (!keep) { st.ask = ''; st.read = st.tag = null; st.looks = 0; } say('');
   st.lg = null; if (!keep) { st.res = null; st.wear = st.cen = st.keep = st.doubt = null; st.front = st.track ? performance.now() : 0; } $('langs').dataset.auto = ''; header();
@@ -523,7 +525,7 @@ const ebay = c => {
   return 'https://www.ebay.com/sch/i.html?' + new URLSearchParams({ _nkw: [(en || c).name, c.num, c.lang === 'ja' ? 'Japanese' : (en || c).setName, /^(Normal|Holo)?$/.test(v) ? '' : v, '"PSA 10"'].filter(Boolean).join(' '), LH_Sold: 1, LH_Complete: 1 });
 };
 function psa10() {
-  const c = st.card, v = st.vars[st.vi], B = $('pTen'), N = $('pTenNote'), k = `${c.key}|${st.vi}|${LS.pokeinvest || ''}`, I = $('pTenInfo'), link = (t = '', b = '—') => { st.sold = null; grades(); I.textContent = ''; B.className = b === '—' ? '' : 'link'; roll('pTen', null, eur, b); N.textContent = t; $('pPsa').href = ebay(c); };
+  const c = st.card, v = st.vars[st.vi], B = $('pTen'), N = $('pTenNote'), k = `${idOf(c)}|${st.vi}|${LS.pokeinvest || ''}`, I = $('pTenInfo'), link = (t = '', b = '—') => { st.sold = null; grades(); I.textContent = ''; B.className = b === '—' ? '' : 'link'; roll('pTen', null, eur, b); N.textContent = t; $('pPsa').href = ebay(c); };
   if (st.load || st.res) { st.ten = ''; clearTimeout(st.tenT); B.className = ''; roll('pTen', null, eur, '…'); st.sold = null; grades(); N.textContent = I.textContent = ''; $('pPsa').href = ebay(c); return; }
   if (st.ten === k) return; st.ten = k; clearTimeout(st.tenT); if (!LS.pokeinvest) return link('', 'Activar'); link(); if (!v?.tcg) return;
   B.className = ''; roll('pTen', null, eur, '…');

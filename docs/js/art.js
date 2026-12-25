@@ -105,6 +105,13 @@ export function twins(i, min = .72) {
   for (let j = 0, p = 0; j < n; j++, p += DIM) { let s = 0; for (let a = 0; a < DIM; a++) s += F[o + a] * F[p + a]; s *= inv[i] * inv[j]; if (s >= min || j === i) out.push({ i: j, same: s }); }
   return out.sort((a, b) => b.same - a.same);
 }
+/** La misma ilustración en el otro mundo (japonesa ↔ occidental), mirando solo el dibujo: hay japonesas cuya imagen de catálogo es la versión con fondo de Poké Ball, y entera parece otra carta. */
+export function across(i) {
+  const { n, F, ids } = bank, ja = ids[i][0] === 'ja', K = []; for (let y = 1; y < 6; y++) for (let x = 1; x < GW - 1; x++) K.push(i * DIM + (y * GW + x) * 3);
+  const L = K.length, a = new Float32Array(L * 3), norm = (o, v) => { let s = 0; for (let c = 0; c < 3; c++) { let m = 0; for (let k = 0; k < L; k++) m += v[k * 3 + c] = F[K[k] + o + c]; m /= L; for (let k = 0; k < L; k++) s += (v[k * 3 + c] -= m) ** 2; } return Math.sqrt(s) || 1; }, A = norm(0, a), b = new Float32Array(L * 3), out = [];
+  for (let j = 0; j < n; j++) { if (ids[j][0] === 'dorso' || (ids[j][0] === 'ja') === ja) continue; const B = norm((j - i) * DIM, b); let s = 0; for (let k = 0; k < b.length; k++) s += a[k] * b[k]; if (s / A / B > .8) out.push({ i: j, same: s / A / B }); }
+  return out.sort((x, y) => y.same - x.same);
+}
 /** Descarga el índice en trozos, con reintentos si alguno se atasca. */
 export async function loadBank(base, onProgress = () => {}) {
   const get = async (u, kind) => { for (let t = 0; ; t++) { const c = new AbortController(), x = setTimeout(() => c.abort(), 9000 + t * 9000); try { const r = await fetch(u, { signal: c.signal }); if (!r.ok) throw Error('HTTP ' + r.status); return await r[kind](); } catch (e) { if (t >= 4) throw e; } finally { clearTimeout(x); } } };

@@ -28,6 +28,14 @@ export function grayCanvas({ g, w, h }) {
   x.putImageData(d, 0, 0); return c;
 }
 
+/** Iguala el contraste zona a zona (resta la media de alrededor y divide por su variación): sin esto, una pegatina blanca o un reflejo dejan el resto del texto ilegible. */
+export function level({ g, w, h }, r) {
+  const W = w + 1, A = new Float64Array(W * (h + 1)), B = new Float64Array(W * (h + 1)), o = new Uint8Array(g.length);
+  for (let y = 0; y < h; y++) for (let x = 0, a = 0, b = 0, i = y * w; x < w; x++, i++) { const v = g[i], k = (y + 1) * W + x + 1; A[k] = A[k - W] + (a += v); B[k] = B[k - W] + (b += v * v); }
+  for (let y = 0; y < h; y++) { const p = Math.max(0, y - r) * W, q = Math.min(h, y + r) * W; for (let x = 0, i = y * w; x < w; x++, i++) { const c = Math.max(0, x - r), d = Math.min(w, x + r), n = (d - c) * (q - p) / W, m = (A[q + d] - A[p + d] - A[q + c] + A[p + c]) / n, s = Math.sqrt(Math.max(0, (B[q + d] - B[p + d] - B[q + c] + B[p + c]) / n - m * m)); o[i] = Math.max(0, Math.min(255, 200 + (g[i] - m) / Math.max(s, 9) * 62)); } }
+  return { g: o, w, h };
+}
+
 /** Componentes conexos (8-vecinos) de los píxeles con mask=1. */
 function components(mask, w, h) {
   const lab = new Int32Array(w * h), out = [], st = new Int32Array(w * h);

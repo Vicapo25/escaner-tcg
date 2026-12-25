@@ -82,11 +82,11 @@ export function sense(r, trend) {
 }
 /** Varias miradas de acuerdo: { v, sure }, o null si aún no lo está. Un precio disparatado para esa carta necesita más. */
 export function agree(V, trend) {
-  const sum = new Map(); let all = 0; for (const r of V) if (r) { const o = sum.get(r.v) || { v: r.v, t: r.t, n: 0, q: 0, p: 0, two: 0, e: 0 }; if (r.t.length > o.t.length) o.t = r.t; o.n++; o.e += r.t.includes('€'); o.q += r.q; o.p += r.p; o.two += r.two; sum.set(r.v, o); all += r.q; }
+  const sum = new Map(); let all = 0; for (const r of V) if (r) { const o = sum.get(r.v) || { v: r.v, t: r.t, n: 0, q: 0, p: 0, two: 0, e: 0 }; if (r.t.length > o.t.length) o.t = r.t; o.n++; o.e += /€|,\d\d$/.test(r.t); o.q += r.q; o.p += r.p; o.two += r.two; sum.set(r.v, o); all += r.q; }
   const l = [...sum.values()].sort((a, b) => b.q - a.q); let o = l[0]; if (!o) return null; o = l.find(x => x.n > 1 && x.q > o.q * .4 && eaten(o.t, x.t)) || o;
   for (const x of l) if (x !== o && eaten(x.t, o.t)) all -= x.q * .7;                                       // las que se comen una cifra no la contradicen del todo
-  const one = sum.size === 1 && o.e >= o.n - 1, quick = one && o.n > 1 && o.two > 1 && o.e > 1 && o.q > 1;   // todas dicen lo mismo y con su «€»: no hace falta esperar más
+  const one = sum.size === 1 && o.e >= o.n - 1, quick = one && o.n > 1 && o.two > 1 && o.e > 1 && o.q > 1;   // todas dicen lo mismo y con su «€» o sus céntimos: no hace falta esperar más
   if (!quick && (o.n < 3 || o.q < all * .6 || o.q < 1.5 && !(o.n > 3 && o.q > .9 && o.n > V.length * .6 && o.two > 1))) return null;
-  if (trend && o.v < trend * .2) return { v: o.v, sure: false };                                            // regalada: antes una cifra comida que una ganga, que lo mire la persona
+  if (trend && o.v < trend * .2) return { v: o.v, sure: one && o.n > 4 && o.two > 3 && o.p / o.n > .7 && /,\d\d€?$/.test(o.t) };   // regalada: antes una cifra comida que una ganga. Solo se da por segura con sus céntimos a la vista y cinco lecturas iguales
   return { v: o.v, sure: one && o.n > 3 && o.two > 2 || o.n > 2 && o.p / o.n > .8 && o.two > o.n * .6 && o.q > all * .8 || o.n > 4 && o.two > 3 && o.q > all * .85 };
 }
