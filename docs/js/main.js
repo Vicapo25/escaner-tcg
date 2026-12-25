@@ -3,7 +3,7 @@ import { warp, homography, at } from './see.js';
 import { Wear, uncover, cellAt, creaseLine, NAMES } from './wear.js';
 import { plan, Center } from './center.js';
 import { Doubt } from './fake.js';
-import { loadIndex, refreshSets, fetchPrice, fetchPsa, testPsa, usdRate, getIndex, cardRef, numLabel, LANGS, LANG_LABEL, normNum, jaTwins, byId, langWords } from './data.js';
+import { loadIndex, refreshSets, fetchPrice, fetchPsa, fetchPop, testPsa, usdRate, getIndex, cardRef, numLabel, LANGS, LANG_LABEL, normNum, jaTwins, byId, langWords } from './data.js';
 import { initOCR, ocrFiles, ocrReady, ocr, readFrame, decide, textLang, TEXT_ZONES, Votes } from './reader.js';
 import { search, codeScore, wordHits } from './match.js';
 import { colAll, colPut, colDel, colPutAll } from './db.js';
@@ -14,7 +14,7 @@ const $ = id => document.getElementById(id), LS = localStorage;
 const num2 = n => n.toLocaleString('es-ES', n >= 1000 ? { maximumFractionDigits: 0, useGrouping: 'always' } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur = n => n == null ? '—' : num2(n) + ' €', corto = n => n >= 100 ? Math.round(n).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €' : eur(n);
 const st = { west: 'en', lg: null, pct: Math.min(100, Math.max(1, +LS.pct || 80)), card: null, vars: [], vi: 0, ask: '', shot: '', busy: false, track: null, res: null, skip: null, pinned: false };
 const video = $('video'), votes = new Votes();
-let track, lastPsa = ''; const VERSION = 27;
+let track, lastPsa = ''; const VERSION = 28;
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
 const say = t => { if ($('status').textContent !== t) $('status').textContent = t; };
 let tt; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2200); };
@@ -523,16 +523,24 @@ const ebay = c => {
   return 'https://www.ebay.com/sch/i.html?' + new URLSearchParams({ _nkw: [(en || c).name, c.num, c.lang === 'ja' ? 'Japanese' : (en || c).setName, /^(Normal|Holo)?$/.test(v) ? '' : v, '"PSA 10"'].filter(Boolean).join(' '), LH_Sold: 1, LH_Complete: 1 });
 };
 function psa10() {
-  const c = st.card, v = st.vars[st.vi], B = $('pTen'), N = $('pTenNote'), k = `${c.key}|${st.vi}|${LS.pokeinvest || ''}`, I = $('pTenInfo'), link = (t = '', b = '—') => { I.textContent = ''; B.className = b === '—' ? '' : 'link'; roll('pTen', null, eur, b); N.textContent = t; $('pPsa').href = ebay(c); };
-  if (st.load || st.res) { st.ten = ''; clearTimeout(st.tenT); B.className = ''; roll('pTen', null, eur, '…'); N.textContent = I.textContent = ''; $('pPsa').href = ebay(c); return; }
+  const c = st.card, v = st.vars[st.vi], B = $('pTen'), N = $('pTenNote'), k = `${c.key}|${st.vi}|${LS.pokeinvest || ''}`, I = $('pTenInfo'), link = (t = '', b = '—') => { st.sold = null; grades(); I.textContent = ''; B.className = b === '—' ? '' : 'link'; roll('pTen', null, eur, b); N.textContent = t; $('pPsa').href = ebay(c); };
+  if (st.load || st.res) { st.ten = ''; clearTimeout(st.tenT); B.className = ''; roll('pTen', null, eur, '…'); st.sold = null; grades(); N.textContent = I.textContent = ''; $('pPsa').href = ebay(c); return; }
   if (st.ten === k) return; st.ten = k; clearTimeout(st.tenT); if (!LS.pokeinvest) return link('', 'Activar'); link(); if (!v?.tcg) return;
   B.className = ''; roll('pTen', null, eur, '…');
   st.tenT = setTimeout(async () => {                             // espera a que la carta se quede quieta: cada consulta cuenta
     let r, bad; const get = () => fetchPsa(v, LS.pokeinvest); try { r = await get().catch(e => { if (e.status === 401 || e.status === 429 || st.ten !== k) throw e; return new Promise(z => setTimeout(z, 1500)).then(get); }); } catch (e) { bad = e.status === 401 ? 'PSA 10: clave no válida, revísala en Ajustes' : e.status === 429 ? 'PSA 10: consultas del mes agotadas' : 'PSA 10: fuente no disponible ahora'; }
     if (st.ten !== k) return; if (bad) return link(bad);
     $('pPsa').href = r.url || ebay(c); const e = usdRate(); r.usd ? e ? roll('pTen', r.usd * e, corto) : roll('pTen', r.usd, v => num2(v) + ' $') : roll('pTen', null);
-    fit(); I.textContent = r.usd ? `PSA 10${c.lang === 'es' ? ' en inglés' : ''}: ${r.last ? 'última venta' + (r.date ? ' ' + new Date(r.date).toLocaleDateString('es-ES') : '') : `mediana de ${r.n} ventas en ${r.days} días`}.` : 'PSA 10: sin ventas registradas.'; N.replaceChildren(el('a', { href: 'https://www.pokeinvest.io', target: '_blank', rel: 'noopener', textContent: 'Prices by PokeInvest' }));
+    fit(); I.textContent = r.usd ? `PSA 10${c.lang === 'es' ? ' en inglés' : ''}: ${r.last ? 'última venta' + (r.date ? ' ' + new Date(r.date).toLocaleDateString('es-ES') : '') : `mediana de ${r.n} ventas en ${r.days} días`}.` : 'PSA 10: sin ventas registradas.'; st.sold = r; grades(); N.replaceChildren(el('a', { href: 'https://www.pokeinvest.io', target: '_blank', rel: 'noopener', textContent: 'Prices by PokeInvest' }));
   }, 700);
+}
+/** Detalle de la ficha: en cuánto se vende un PSA 9 y cuántas de las enviadas sacan el 10. Un PSA 10 caro no sirve de nada si casi ninguna lo consigue. */
+function grades() {
+  const r = st.sold, P = $('pNine'), G = $('pGem'), g = r?.nine; if (!r) { P.textContent = G.textContent = ''; return; }
+  const e = usdRate(); P.textContent = g?.usd ? `PSA 9: ${e ? eur(g.usd * e) : num2(g.usd) + ' $'}, ${g.last ? 'última venta' + (g.date ? ' ' + new Date(g.date).toLocaleDateString('es-ES') : '') : `mediana de ${g.n} ventas`}.` : 'PSA 9: sin ventas registradas.';
+  G.textContent = ''; if ($('pMore').hidden || !r.id) return; G.textContent = 'Mirando cuántas sacan un 10…';
+  const pc = (n, all) => { const x = n / all * 100; return x > 0 && x < 1 ? 'menos del 1 %' : `el ${Math.round(x)} %`; };
+  fetchPop(r.id, LS.pokeinvest).then(p => p.all ? p.all < 20 ? `PSA solo ha puntuado ${p.all}, y ${p.ten} ${p.ten === 1 ? 'sacó' : 'sacaron'} un 10: muy pocas para fiarse.` : `De ${p.all.toLocaleString('es-ES')} enviadas a PSA, ${pc(p.ten, p.all)} sacó un 10 y ${pc(p.nine, p.all)}, un 9.` : 'PSA aún no ha puntuado ninguna.', x => x.status === 429 ? 'Porcentaje de dieces: consultas del mes agotadas.' : 'Porcentaje de dieces: no disponible ahora.').then(t => { if (st.sold === r) G.textContent = t; });
 }
 function hide(auto) {
   const t = live.tracks.get(st.track); if (auto !== true && t?.opts.length) st.skip = { k: t.opts[0].key, t: performance.now() }; else if (st.skip) st.skip.t = performance.now();
@@ -544,7 +552,7 @@ for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', ',', '⌫']) 
   paint();
 } }));
 $('bVar').onclick = () => { $('pVars').hidden = !$('pVars').hidden; };
-$('pState').onclick = () => { const o = $('pMore').hidden; $('pMore').hidden = !o; $('panel').classList.toggle('more', o); $('pState').ariaExpanded = o; };
+$('pState').onclick = () => { const o = $('pMore').hidden; $('pMore').hidden = !o; $('panel').classList.toggle('more', o); $('pState').ariaExpanded = o; if (o) grades(); };
 $('bTry').onclick = () => { $('near').hidden = true; if (live.near && cam.max >= 2 && cam.zoom === 1) $('bZoom').click(); live.blur = performance.now() + 4000; };
 $('pClose').onclick = $('bNext').onclick = () => hide();
 $('bAsk').onclick = $('vBar').onclick = () => { $('pad').hidden = !$('pad').hidden; dock(); };

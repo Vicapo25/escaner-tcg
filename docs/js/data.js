@@ -99,13 +99,22 @@ async function getPrice(ref, k) {
   } catch (e) { if (saved) return { variants: saved.v, t: saved.t, viejo: true }; if (fixed.p[ref.set + '/' + ref.num] && ref.lang !== 'ja') return { variants: correct(ref, []), t: Date.now() }; throw e; }
 }
 
-/** Ventas reales en PSA 10 (PokeInvest, clave gratuita de cada cual). null = no se ha vendido ninguna. Se guarda una semana para gastar pocas consultas. */
+async function askInvest(path, key) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 8000);
+  try { const r = await fetch('https://www.pokeinvest.io/api/' + path, { headers: { 'X-API-Key': key }, signal: c.signal }); if (r.status === 404) return null; if (!r.ok) throw Object.assign(Error('HTTP ' + r.status), { status: r.status }); return await r.json(); } finally { clearTimeout(t); }
+}
+/** Ventas reales en PSA 10 y PSA 9 (PokeInvest, clave gratuita de cada cual), las dos en la misma consulta. Sin `usd`: no se ha vendido ninguna. Se guarda una semana para gastar pocas consultas. */
 export async function fetchPsa(v, key) {
-  if (!v?.tcg) return { usd: null }; const k = `psa10-${v.tcg}${v.rev ? '-r' : ''}`, saved = await kvGet(k); if (saved && Date.now() - saved.t < 6048e5) return saved;
-  const ask = async id => { const c = new AbortController(), t = setTimeout(() => c.abort(), 8000); try { const r = await fetch('https://www.pokeinvest.io/api/prices/' + id, { headers: { 'X-API-Key': key }, signal: c.signal }); if (r.status === 404) return null; if (!r.ok) throw Object.assign(Error('HTTP ' + r.status), { status: r.status }); return await r.json(); } finally { clearTimeout(t); } };
-  let j = await ask(v.tcg); if (j && v.rev && !/reverse/i.test(j.name)) { const o = (j.other_printings || []).find(x => /reverse/i.test(x.name)); j = o ? await ask(encodeURIComponent(o.pokeinvest_id)) : null; }   // la reverse comparte producto con la normal, pero no precio
-  const g = j?.graded?.find(x => x.grader === 'PSA' && x.grade === '10'), usd = pos(g?.median_usd) || pos(g?.newest_sale?.usd), out = { usd, n: g?.sales || 0, days: g?.window_days || 0, last: g?.basis === 'last', date: g?.newest_sale?.date || '', url: /^https:\/\/www\.pokeinvest\.io\//.test(j?.page_url) ? j.page_url : '', t: Date.now() };
+  if (!v?.tcg) return { usd: null }; const k = `psa-${v.tcg}${v.rev ? '-r' : ''}`, saved = await kvGet(k); if (saved?.nine && Date.now() - saved.t < 6048e5) return saved;   // lo guardado antes de la v28 no traía el PSA 9
+  let j = await askInvest('prices/' + v.tcg, key); if (j && v.rev && !/reverse/i.test(j.name)) { const o = (j.other_printings || []).find(x => /reverse/i.test(x.name)); j = o ? await askInvest('prices/' + encodeURIComponent(o.pokeinvest_id), key) : null; }   // la reverse comparte producto con la normal, pero no precio
+  const sold = n => { const g = j?.graded?.find(x => x.grader === 'PSA' && String(x.grade) === n); return { usd: pos(g?.median_usd) || pos(g?.newest_sale?.usd), n: g?.sales || 0, days: g?.window_days || 0, last: g?.basis === 'last', date: g?.newest_sale?.date || '' }; };
+  const out = { ...sold('10'), nine: sold('9'), id: j ? j.pokeinvest_id || (v.rev ? '' : v.tcg) : '', url: /^https:\/\/www\.pokeinvest\.io\//.test(j?.page_url) ? j.page_url : '', t: Date.now() };
   kvSet(k, out); return out;
+}
+/** Cuántas copias ha puntuado PSA y cuántas han sacado un 10 y un 9. Gasta otra consulta: se pide solo al abrir el detalle y se guarda un mes. */
+export async function fetchPop(id, key) {
+  const k = 'pop-' + id, saved = await kvGet(k); if (saved && Date.now() - saved.t < 2592e6) return saved;
+  const p = (await askInvest('population/' + encodeURIComponent(id), key))?.population, n = x => x > 0 ? +x : 0, out = { all: n(p?.total), ten: n(p?.psa_10), nine: n(p?.psa_9), t: Date.now() }; kvSet(k, out); return out;
 }
 /** Comprueba la clave con una carta conocida (gasta una consulta). */
 export async function testPsa(key) { const r = await fetch('https://www.pokeinvest.io/api/prices/146698', { headers: { 'X-API-Key': key }, signal: AbortSignal.timeout(12000) }); if (!r.ok && r.status !== 404) throw Object.assign(Error('HTTP ' + r.status), { status: r.status }); }
