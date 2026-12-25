@@ -112,10 +112,11 @@ export async function fetchPsa(v, key) {
   if (!v?.tcg) return { usd: null }; const k = `psa-${v.tcg}${v.rev ? '-r' : ''}`, saved = await kvGet(k); if (saved?.nine && Date.now() - saved.t < 6048e5) return saved;   // lo guardado antes de la v28 no traía el PSA 9
   let j = await askInvest('prices/' + v.tcg, key); if (j && v.rev && !/reverse/i.test(j.name)) { const o = (j.other_printings || []).find(x => /reverse/i.test(x.name)); j = o ? await askInvest('prices/' + encodeURIComponent(o.pokeinvest_id), key) : null; }   // la reverse comparte producto con la normal, pero no precio
   const sold = n => { const g = j?.graded?.find(x => x.grader === 'PSA' && String(x.grade) === n); return { usd: pos(g?.median_usd) || pos(g?.newest_sale?.usd), n: g?.sales || 0, days: g?.window_days || 0, last: g?.basis === 'last', date: g?.newest_sale?.date || '' }; };
-  const out = { ...sold('10'), nine: sold('9'), id: j ? j.pokeinvest_id || (v.rev ? '' : v.tcg) : '', url: /^https:\/\/www\.pokeinvest\.io\//.test(j?.page_url) ? j.page_url : '', t: Date.now() };
+  const q = j?.population, all = pos(q?.psa_total) || pos(q?.total), pop = all && q.psa_10 >= 0 && q.psa_10 !== null ? { all, ten: +q.psa_10, nine: q.psa_9 >= 0 && q.psa_9 !== null ? +q.psa_9 : null } : null;   // cuántas ha puntuado PSA: viene en la misma respuesta
+  const out = { ...sold('10'), nine: sold('9'), pop, id: j ? j.pokeinvest_id || (v.rev ? '' : v.tcg) : '', url: /^https:\/\/www\.pokeinvest\.io\//.test(j?.page_url) ? j.page_url : '', t: Date.now() };
   kvSet(k, out); return out;
 }
-/** Cuántas copias ha puntuado PSA y cuántas han sacado un 10 y un 9. Gasta otra consulta: se pide solo al abrir el detalle y se guarda un mes. */
+/** Cuántas copias ha puntuado PSA y cuántas han sacado un 10 y un 9. Gasta otra consulta: se pide solo al abrir el detalle, si la de precios no lo traía todo, y se guarda un mes. */
 export async function fetchPop(id, key) {
   const k = 'pop-' + id, saved = await kvGet(k); if (saved && Date.now() - saved.t < 2592e6) return saved;
   const p = (await askInvest('population/' + encodeURIComponent(id), key))?.population, n = x => x > 0 ? +x : 0, out = { all: n(p?.total), ten: n(p?.psa_10), nine: n(p?.psa_9), t: Date.now() }; kvSet(k, out); return out;

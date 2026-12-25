@@ -14,7 +14,7 @@ const $ = id => document.getElementById(id), LS = localStorage;
 const num2 = n => n.toLocaleString('es-ES', n >= 1000 ? { maximumFractionDigits: 0, useGrouping: 'always' } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur = n => n == null ? '—' : num2(n) + ' €', corto = n => n >= 100 ? Math.round(n).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €' : eur(n);
 const st = { west: 'en', lg: null, pct: Math.min(100, Math.max(1, +LS.pct || 80)), card: null, vars: [], vi: 0, ask: '', shot: '', busy: false, track: null, res: null, skip: null, pinned: false };
 const video = $('video'), votes = new Votes();
-let track, lastPsa = ''; const VERSION = 31;
+let track, lastPsa = ''; const VERSION = 32;
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
 const say = t => { if ($('status').textContent !== t) $('status').textContent = t; };
 let tt; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2200); };
@@ -547,9 +547,11 @@ function psa10() {
 function grades() {
   const r = st.sold, P = $('pNine'), G = $('pGem'), g = r?.nine; if (!r) { P.textContent = G.textContent = ''; return; }
   const e = usdRate(); P.textContent = g?.usd ? `PSA 9: ${e ? eur(g.usd * e) : num2(g.usd) + ' $'}, ${g.last ? 'última venta' + (g.date ? ' ' + new Date(g.date).toLocaleDateString('es-ES') : '') : `mediana de ${g.n} ventas`}.` : 'PSA 9: sin ventas registradas.';
-  G.textContent = ''; if ($('pMore').hidden || !r.id) return; G.textContent = 'Mirando cuántas sacan un 10…';
+  G.textContent = ''; if ($('pMore').hidden || !r.id && !r.pop) return;
   const pc = (n, all) => { const x = n / all * 100; return x > 0 && x < 1 ? 'menos del 1 %' : `el ${Math.round(x)} %`; };
-  fetchPop(r.id, LS.pokeinvest).then(p => p.all ? p.all < 20 ? `PSA solo ha puntuado ${p.all}, y ${p.ten} ${p.ten === 1 ? 'sacó' : 'sacaron'} un 10: muy pocas para fiarse.` : `De ${p.all.toLocaleString('es-ES')} enviadas a PSA, ${pc(p.ten, p.all)} sacó un 10 y ${pc(p.nine, p.all)}, un 9.` : 'PSA aún no ha puntuado ninguna.', x => x.status === 429 ? 'Porcentaje de dieces: consultas del mes agotadas.' : 'Porcentaje de dieces: no disponible ahora.').then(t => { if (st.sold === r) G.textContent = t; });
+  const say = p => p.all ? p.all < 20 ? `PSA solo ha puntuado ${p.all}, y ${p.ten} ${p.ten === 1 ? 'sacó' : 'sacaron'} un 10: muy pocas para fiarse.` : `De ${p.all.toLocaleString('es-ES')} enviadas a PSA, ${pc(p.ten, p.all)} sacó un 10${p.nine == null ? '' : ` y ${pc(p.nine, p.all)}, un 9`}.` : 'PSA aún no ha puntuado ninguna.';
+  G.textContent = r.pop ? say(r.pop) : 'Mirando cuántas sacan un 10…'; if (!r.id || r.pop && (r.pop.nine != null || r.pop.all < 20)) return;   // el 10 viene con el precio; la otra consulta solo añade el 9
+  fetchPop(r.id, LS.pokeinvest).then(p => p.all || !r.pop ? say(p) : say(r.pop), x => r.pop ? say(r.pop) : x.status === 429 ? 'Porcentaje de dieces: consultas del mes agotadas.' : 'Porcentaje de dieces: no disponible ahora.').then(t => { if (st.sold === r) G.textContent = t; });
 }
 function hide(auto) {
   const t = live.tracks.get(st.track); if (auto !== true && t?.opts.length) st.skip = { k: t.opts[0].key, t: performance.now() }; else if (st.skip) st.skip.t = performance.now();
