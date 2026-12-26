@@ -14,7 +14,7 @@ const $ = id => document.getElementById(id), LS = localStorage;
 const num2 = n => n.toLocaleString('es-ES', n >= 1000 ? { maximumFractionDigits: 0, useGrouping: 'always' } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur = n => n == null ? '—' : num2(n) + ' €', corto = n => n >= 100 ? Math.round(n).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €' : eur(n);
 const st = { west: 'en', lg: null, pct: Math.min(100, Math.max(1, +LS.pct || 80)), card: null, vars: [], vi: 0, ask: '', shot: '', busy: false, track: null, res: null, skip: null, pinned: false };
 const video = $('video'), votes = new Votes();
-let track, lastPsa = ''; const VERSION = 32;
+let track, lastPsa = ''; const VERSION = 33;
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
 const say = t => { if ($('status').textContent !== t) $('status').textContent = t; };
 let tt; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2200); };
@@ -306,7 +306,7 @@ function look(now, t) {
 }
 /** Llega una mirada: se suma a las anteriores y se cuenta en la ficha. */
 function looked(t, r) {
-  if (r) { tighten(t, r.quad); t.res = t.wear.add(uncover(r, t.cover)).result(); }
+  if (r) { tighten(t, r.quad, r.found); t.res = t.wear.add(uncover(r, t.cover)).result(); }
   if (!t.back) { if (st.track === t.id && st.card && t.res) { st.wear = { ...st.wear, front: t.res }; st.keep = { ...st.keep, front: { key: t.opts[0].key, wear: t.wear, cen: t.cen, res: t.res } }; paint(); } return; }
   if (!r) return; label(t); if (t.res.ready && st.card && performance.now() - (st.front || -1e9) < 30000 || t.mine && t.mine === st.card?.key) { t.mine = st.card.key; st.wear = { ...st.wear, back: t.res }; st.keep = { ...st.keep, back: { wear: t.wear, cen: t.cen, ja: t.ja } }; paint(); }
 }
@@ -388,16 +388,16 @@ function wearLine() {
   const { back: b, front: f } = st.wear || {}, P = $('pWear'), T = live.tracks.get(st.track), B = backs()[0], busy = t => wide(t) * (full.width / innerWidth) < 460 ? 'Acércala' : 'Mirando'; if (!st.card) return;
   const front = seenFront(); cell('cFront', 'DELANTE', front ? SHORT[f.level] : T ? busy(T) : st.track ? 'Mirando' : '—', front ? TONE[f.level] : 'nada'); cell('cBack', 'DETRÁS', b ? SHORT[b.level] : B ? busy(B) : st.track ? 'Gírala' : '—', b ? TONE[b.level] : 'nada');
   const side = (n, r) => `${n}: ${r.level ? `${LEVELS[r.level].toLowerCase()} (${zones(r)})` : 'sin marcas a la vista'}${r.view < .8 ? ', falta parte por ver' : r.veil ? ', pero la funda brilla y tapa parte del filo: inclínala' : ''}.`;
-  P.textContent = [front && side('Delante', f), b && side('Detrás', b), wearLevel() > 1 && 'Compara con DESDE, no con VALE.', b && !b.level && b.light && 'Sobre fondo oscuro se ve mejor.', !front && !b && 'Desgaste: acerca la carta y luego gírala.'].filter(Boolean).join(' '); P.dataset.s = wearLevel() ? TONE[wearLevel()] : '';
+  P.textContent = [front && side('Delante', f), b && side('Detrás', b), wearLevel() > 1 && 'Compara con DESDE, no con VALE.', front && !f.level && 'Una esquina levantada no se nota con la cámara: pásale el dedo.', b && !b.level && b.light && 'Sobre fondo oscuro se ve mejor.', !front && !b && 'Desgaste: acerca la carta y luego gírala.'].filter(Boolean).join(' '); P.dataset.s = wearLevel() ? TONE[wearLevel()] : '';
   const d = doubts(), r = st.doubt?.result(), no = !own(st.card) || st.doubt?.n >= 99, F = $('pFake'); F.dataset.s = d.length ? 'mal' : '';
   cell('cFake', 'FALSA', d.length ? 'Sospecha' : no ? 'A mano' : r?.ready ? 'Sin avisos' : st.track ? 'Mirando' : '—', d.length ? 'mal' : r?.ready && !no ? '' : 'nada');
-  const seen = [front && f.level, b && b.level].filter(l => l != null && l !== false), top = Math.max(0, ...seen), C = $('pCond'), say = d.length ? '¿Falsa?' : seen.length ? SHORT[top] : T ? busy(T) : st.track ? 'Mirando' : '—';
-  if (C.textContent !== say) { C.textContent = say; pop(C); } queueMicrotask(fit); C.classList.toggle('long', say.length > 6); $('kState').textContent = seen.length === 1 ? 'ESTADO 1/2' : 'ESTADO'; $('pState').dataset.s = d.length ? 'mal' : seen.length ? TONE[top] : 'nada';
-  F.textContent = (d.length ? 'Posible falsa: ' + d.join('; ') + '. ' : no ? 'Falsa: no hay imagen oficial para compararla. ' : r?.ready ? r.seen[0] ? 'Falsa: los PS y los colores cuadran con la oficial, pero eso no la garantiza. ' : 'Falsa: algo tapa los PS y no los he podido comparar; los colores cuadran. ' : '') + 'Compruébalo a mano: relieve al pasar la uña en las especiales, brillo que cambia de color al inclinarla y texto nítido.';
+  const seen = [front && f.level, b && b.level].filter(l => l != null && l !== false), top = Math.max(0, ...seen), half = seen.length === 1 && !top && !b, C = $('pCond'), say = d.length ? '¿Falsa?' : half ? 'Gírala' : seen.length ? SHORT[top] : T ? busy(T) : st.track ? 'Mirando' : '—';
+  if (C.textContent !== say) { C.textContent = say; pop(C); } queueMicrotask(fit); C.classList.toggle('long', say.length > 6); $('kState').textContent = seen.length === 1 ? 'ESTADO 1/2' : 'ESTADO'; $('pState').dataset.s = d.length ? 'mal' : seen.length && !half ? TONE[top] : 'nada';   // un frente limpio no basta para decir «Bien»: casi todo el desgaste se ve por detrás
+  F.textContent = (d.length ? 'Posible falsa: ' + d.join('; ') + '. ' : no ? `Falsa: no hay imagen oficial${st.card.lang === 'es' ? ' en español' : ''} para compararla. ` : r?.ready ? r.seen[0] ? 'Falsa: los PS y los colores cuadran con la oficial, pero eso no la garantiza. ' : 'Falsa: algo tapa los PS y no los he podido comparar; los colores cuadran. ' : '') + 'Compruébalo a mano: relieve al pasar la uña en las especiales, brillo que cambia de color al inclinarla y texto nítido.';
 }
 /** El análisis encaja el borde mejor que el reconocedor: la diferencia se aplica al marco, sin saltos. */
-function tighten(t, quad) {
-  const [was, x0, y0, W, H] = t.look; t.fix = quad.map((p, i) => [(p[0] + x0) / W - was[i][0], (p[1] + y0) / H - was[i][1]].map((d, k) => { const f = t.fix?.[i][k] || 0; return Math.max(-.08, Math.min(.08, f + d * .6)); }));
+function tighten(t, quad, found) {
+  const [was, x0, y0, W, H] = t.look; t.fix = quad.map((p, i) => [(p[0] + x0) / W - was[i][0], (p[1] + y0) / H - was[i][1]].map((d, k) => { const f = t.fix?.[i][k] || 0, sure = !found || found[k ? (i < 2 ? 0 : 2) : i === 1 || i === 2 ? 1 : 3]; return sure ? Math.max(-.045, Math.min(.045, f + d * .6)) : f * .6; }));   // un lado que no se ha visto no corrige nada: su corrección se va olvidando
 }
 /** Marcas sobre la carta. Los letreros, solo de lo más importante: el resto ya se ve dibujado. */
 function drawWear(t, q, W, H, a) {

@@ -105,7 +105,7 @@ function rim({ S, white }) {
 }
 /** Encaja el marco con el borde real de la carta. */
 function refine(img, quad, opt) {
-  let q = opt.front ? quad : coarse(img, quad, opt), found = [];
+  let q = opt.front || opt.still ? quad : coarse(img, quad, opt), found = [];
   for (let t = 0; t < 2; t++) { const U = unroll(img, q, null, opt); if (!U) return null; const E = opt.front ? rim(U) : edges(U, border(U)); found = E.map(Boolean); if (found.filter(Boolean).length < (opt.part ? 1 : 2)) return null; const m = move(q, E), d = Math.max(...m.map((c, i) => Math.hypot(c[0] - q[i][0], c[1] - q[i][1]))); q = m; if (opt.ref && opt.front && d < Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) * .004) break; }   // ya estaba bien puesto: no hace falta la segunda vuelta
   return { q, found };
 }
@@ -184,7 +184,9 @@ function settle(img, quad, ref) {
 /** Una mirada: por celda, blanco (grosor medio en unidades), -1 si ese trozo no se ve bien o -2 si está claro en todo su ancho (brillo o rotura). */
 export function inspect(img, quad, opt = {}) {
   const plate = opt.front && opt.ref; if (plate) { quad = settle(img, quad, plate); if (!quad) return null; }
-  const f = refine(img, quad, opt); if (!f) return null; if (plate) { const s = spread(drift(img, f.q, plate, false)); if (!s || Math.abs(s[1] - s[0]) > 16 || Math.abs(s[3] - s[2]) > 16 || Math.abs(s[0] + s[1]) > 44 || Math.abs(s[2] + s[3]) > 44) return null; }   // encajó en el dibujo y no en el cartón: esa mirada no vale
+  const back = !opt.front && opt.ref, place = q => { const s = spread(drift(img, q, opt.ref, false)); return s && Math.max(Math.abs(s[1] - s[0]), Math.abs(s[3] - s[2]), Math.abs(s[0] + s[1]) / 2, Math.abs(s[2] + s[3]) / 2); };
+  let f = refine(img, quad, opt); if (back) { const e = f && place(f.q); if (!f || e == null || e > 7) { const z = settle(img, quad, opt.ref), g = z && refine(img, z, { ...opt, still: true }), d = g && place(g.q); if (g && d != null && d < (e ?? 99)) f = g; if (Math.min(e ?? 99, d ?? 99) > OFFSET) return null; } }   // un vaquero o una mesa azules pasan por el borde: el dibujo del dorso dice dónde está de verdad
+  if (!f) return null; if (plate) { const s = spread(drift(img, f.q, plate, false)); if (!s || Math.abs(s[1] - s[0]) > 16 || Math.abs(s[3] - s[2]) > 16 || Math.abs(s[0] + s[1]) > 44 || Math.abs(s[2] + s[3]) > 44) return null; }   // encajó en el dibujo y no en el cartón: esa mirada no vale
   const { q, found } = f, front = !!opt.front; let U = unroll(img, q, null, opt); if (!U) return null; const ray = plate?.big ? rays(U) : null, art = ray && drawn(plate); if (ray) for (let i = 0; i < ray.length; i++) if (art[i]) ray[i] = NaN; let B = border(U); U = unroll(img, q, bend(U, B), opt); if (!U) return null; B = border(U); const O = outside(U), { S, white } = U, sum = new Float32Array(CELLS), veil = new Uint16Array(CELLS), seen = new Uint16Array(CELLS), V = new Float32Array(DEPTH), pale = new Uint16Array(CELLS);
   let light = 0; const n = PATH.length, hid = new Uint8Array(n); if (front) for (let i = 0; i < n; i++) if (!refAt(B, i).blue) for (let z = -20; z <= 20; z++) hid[(i + z + n) % n] = 2;   // un dibujo que cruza el borde no es un doblez
            // dedos: se descartan junto con un margen, porque su contorno parece blanco
@@ -200,7 +202,7 @@ export function inspect(img, quad, opt = {}) {
     if (w > 1 && !front && sleeve(j => V[OUT + j], w)) { veil[c]++; continue; }
     if (w > 1) sum[c] += Math.min(w + from, 14);
   }
-  return { quad: q, px: Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), light: light / n, folds: creases(U, hid).filter(([i]) => !art?.[i]), rays: ray, nicks: front ? null : nicks(U, hid), spots: spots(U, B, hid), veil: Array.from(veil, (v, c) => v > seen[c] * .3), cells: Array.from(sum, (v, c) => seen[c] < CELL * .5 ? (pale[c] > CELL * .3 ? -2 : -1) : veil[c] < seen[c] ? v / (seen[c] - veil[c]) : 0) };
+  return { quad: q, found, px: Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), light: light / n, folds: creases(U, hid).filter(([i]) => !art?.[i]), rays: ray, nicks: front ? null : nicks(U, hid), spots: spots(U, B, hid), veil: Array.from(veil, (v, c) => v > seen[c] * .3), cells: Array.from(sum, (v, c) => seen[c] < CELL * .5 ? (pale[c] > CELL * .3 ? -2 : -1) : veil[c] < seen[c] ? v / (seen[c] - veil[c]) : 0) };
 }
 /** Acumula varias miradas: solo cuenta lo que se repite. Los brillos se mueven; el desgaste no. */
 /** Lo que tapa una pegatina no se juzga: `z` = [x0, y0, x1, y1] en partes de la carta. Cambia y devuelve la misma mirada. */
@@ -220,6 +222,7 @@ export class Wear {
     r.cells.forEach((v, c) => { if (v < 0) { if (v === -2) this.pale[c]++; return; } this.looks[c]++; this.seen[c] += w; if (r.veil?.[c]) this.veil[c] += w; else if (v > MIN) { this.hits[c] += w; this.size[c] += v * w; } }); return this; }
   /** Ha aparecido una pegatina: se olvida lo mirado debajo de ella y se conserva el resto. */
   forget(z) {
+    this.shown = this.kept = null; this.firm = this.turn = 0; this.at = -1;
     const hid = under(z); for (let c = 0; c < CELLS; c++) if (hid((c + .5) * CELL)) for (const k of ['hits', 'seen', 'looks', 'size', 'pale', 'veil', 'eyes', 'near']) this[k][c] = 0;
     for (const J of [this.ray, this.jag]) if (J) for (let i = 0; i < PATH.length; i++) if (hid(i)) for (const a of Object.values(J)) if (a.length === PATH.length) a[i] = 0; this.folds = this.folds.filter(f => !hid(f.i / f.n)); this.dots = this.dots.filter(d => !hid(d.i / d.n)); return this;
   }
@@ -254,7 +257,14 @@ export class Wear {
   lines() {
     const J = this.jag, out = []; if (!J) return out; for (let i = 1; i < PATH.length - 1; i++) { if (PATH[i][4] % 2 || J.n[i] < Math.max(4, this.n * .3)) continue; const x = J.line[i] / J.n[i]; if (x < .2 || x < J.line[i - 1] / J.n[i - 1] || x < J.line[i + 1] / J.n[i + 1]) continue; let top = 0; for (let z = -5; z <= 5; z++) if (J.n[i + z] > 3) top = Math.max(top, J.h[i + z] / J.n[i + z]); if (top > .1 && med(J.same[PATH[i][4]]) >= .5) out.push(i); } return out;
   }
+  /** Lo que se enseña. No baila: cambiar de nivel pide varias miradas seguidas, y un desgaste claro o fuerte ya confirmado no se borra porque luego se vea peor. */
   result() {
+    if (this.at === this.n && this.shown) return this.shown; this.at = this.n; const r = this.sum(), s = this.shown; if (!r.ready || !s?.ready) return this.shown = r;
+    if (r.level > 1 && r.ready) { this.firm = (this.firm || 0) + 1; if (this.firm >= FIRM && r.level >= (this.kept?.level || 0)) this.kept = r; } else this.firm = 0;
+    const best = this.kept && r.level < this.kept.level ? { ...this.kept, n: r.n, view: Math.max(r.view, this.kept.view), light: r.light, veil: r.veil } : r;
+    if (best.level === s.level || (this.turn = (this.turn || 0) + 1) >= STEADY) { this.turn = 0; this.shown = best; } else this.shown = { ...s, n: r.n, view: Math.max(r.view, s.view) }; return this.shown;
+  }
+  sum() {
     const ok = c => this.looks[c] >= 3, sure = Array.from({ length: CELLS }, (_, c) => this.looks[c] >= (this.front ? 5 : Math.max(3, Math.min(8, this.n * .25))) && this.hits[c] / this.seen[c] >= .6), foil = c => this.veil[c] > this.seen[c] * .3, wide = c => this.pale[c] >= 3 && this.pale[c] > this.n * .4, full = sure.slice(), marks = [];
     // claro en todo el ancho: solo es rotura si está entre dos tramos ya confirmados; suelto puede ser un brillo
     for (let c = 0; c < CELLS; c++) if (sure[c]) { let k = 1, no = 0; while (k < 14 && !sure[(c + k) % CELLS] && (wide((c + k) % CELLS) || ++no < 2)) k++; if (k - no > 1 && sure[(c + k) % CELLS]) for (let z = 1; z < k; z++) full[(c + z) % CELLS] = true; }
@@ -276,4 +286,4 @@ export class Wear {
     let veil = 0; for (let c = 0; c < CELLS; c++) if (ok(c) && foil(c) && !on(c)) veil++; return { n: this.n, veil: veil > 5, ready: this.n >= (this.front ? 6 : 3) && view > CELLS * .4, view: view / CELLS, light: this.light / this.n > .5, marks: marks.sort((a, b) => b.size - a.size), pct, folds, level: Math.max(!marks.length ? 0 : pct < LIGHT ? (many || worn.length > 2 ? 2 : 1) : pct < HEAVY ? 2 : 3, !folds.length ? 0 : this.front ? (folds.length > 3 ? 3 : folds.length > 1 || marks.length > 1 ? 2 : 1) : 1 + Math.min(folds.length, 2)) };
   }
 }
-const MIN = .6, LIGHT = .8, HEAVY = 3;
+const MIN = .6, LIGHT = .8, HEAVY = 3, OFFSET = 22, FIRM = 8, STEADY = 3;

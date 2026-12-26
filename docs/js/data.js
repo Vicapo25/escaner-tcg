@@ -4,7 +4,7 @@ import { kvGet, kvSet } from './db.js';
 export const API = 'https://api.tcgdex.net/v2';
 export const LANGS = ['en', 'es', 'ja'];
 export const LANG_LABEL = { en: 'EN', es: 'ES', ja: 'JP' };
-const index = {}; let art = {}, fixed = { p: {}, no: new Set() };                                    // lang -> { sets, byOfficial }
+const index = {}; let art = {}, fixed = { p: {}, no: new Set() }, ids = {};                                    // lang -> { sets, byOfficial }
 
 const arrange = d => { const by = new Map(); for (const s of d.sets) { s.m ??= new Map(s.c.map(c => [normNum(c[0]), c])); (by.get(s.o) || by.set(s.o, []).get(s.o)).push(s); } return { ...d, by }; };
 export const normNum = n => String(n).toUpperCase().replace(/^0+(?=\d)/, '');
@@ -16,6 +16,7 @@ export async function loadIndex(lang) {
   if (index[lang]) return index[lang];
   const d = await (await fetch(`data/index-${lang}.json`)).json(), extra = (await kvGet('extra-' + lang)) || [];
   if (lang === 'ja') art = await fetch('data/art-ja.json').then(r => r.json()).catch(() => ({}));
+  if (lang === 'en') fetch('data/tcg.json').then(r => r.json()).then(f => { ids = f; }).catch(() => {});
   if (lang === 'en') await fetch('data/prices.json').then(r => r.json()).then(f => { fixed = { ...f, no: new Set(f.no) }; }).catch(() => {});
   const m = await added(); if (lang === 'ja') for (const s in m.twin) art[s] = { ...art[s], ...m.twin[s] };
   const by = new Map(d.sets.map(s => [s.id, s])); for (const s of m.sets?.[lang] || []) by.set(s.id, s);
@@ -84,13 +85,15 @@ export function variantsOf(card) {
   }).filter(v => !seen.has(v.label) && seen.add(v.label));
 }
 
+/** Identificador de TCGplayer de las cartas a las que TCGdex no se lo pone (tools/build-tcg.mjs): sin él no hay PSA 10. */
+const named = (ref, vars) => { const id = ref.lang !== 'ja' && ids[ref.set + '/' + ref.num]; return id ? vars.map(v => v.tcg ? v : { ...v, tcg: id }) : vars; };
 /** Aplica las correcciones comprobadas: precio propio con su fecha, o ninguno si el de TCGdex es de otra carta. */
 function correct(ref, vars) {
   if (ref.lang === 'ja') return vars; const k = ref.set + '/' + ref.num, f = fixed.p[k]; if (fixed.no.has(k)) return vars.map(v => ({ ...v, price: null })); if (!f) return vars;
   const [idProduct, low, trend, avg1, avg7, avg30] = f.map(pos); return [{ label: 'Normal', tcg: null, ...vars.find(v => !v.rev), price: sold({ low, trend, avg1, avg7, avg30, at: fixed.at, idProduct, fijo: fixed.at }) }];
 }
 /** Precio del día; si no hay red usa el último guardado y lo marca como `viejo`. EN y ES comparten ficha y precio: se guarda uno solo, para que la carta no valga dos cosas a la vez. */
-const asking = new Map(), same = ref => 'precio5-' + (ref.lang === 'ja' ? ref.key : `${ref.set}|${ref.num}`), day = v => v?.find(x => x.price?.at)?.price.at || '';
+const asking = new Map(), same = ref => 'precio6-' + (ref.lang === 'ja' ? ref.key : `${ref.set}|${ref.num}`), day = v => v?.find(x => x.price?.at)?.price.at || '';
 export function fetchPrice(ref) { const k = same(ref); if (!asking.has(k)) asking.set(k, getPrice(ref, k).finally(() => asking.delete(k))); return asking.get(k); }
 async function getPrice(ref, k) {
   const saved = await kvGet(k);
@@ -98,9 +101,9 @@ async function getPrice(ref, k) {
   try {
     const lang = ref.src || ref.lang, ask = (l, ms) => getJSON(`${API}/${l}/cards/${encodeURIComponent(ref.set)}-${encodeURIComponent(ref.num)}`, ms), at = c => c?.pricing?.cardmarket?.updated || ''; let c = await ask(lang, 9000);
     if (lang !== 'ja' && at(c) && Date.now() - Date.parse(at(c)) > 432e5) { const o = await ask(lang === 'en' ? 'es' : 'en', 4000).catch(() => null); if (at(o) > at(c)) c = o; }   // copia de más de 12 h: la ficha en el otro idioma trae el mismo precio y puede ser la de hoy
-    const n = correct(ref, variantsOf(c)), t = Date.now(), v = saved && day(saved.v) > day(n) ? saved.v : n;   // TCGdex contesta a veces con la copia de ayer: nunca se vuelve atrás
+    const n = named(ref, correct(ref, variantsOf(c))), t = Date.now(), v = saved && day(saved.v) > day(n) ? saved.v : n;   // TCGdex contesta a veces con la copia de ayer: nunca se vuelve atrás
     kvSet(k, { v, t }); return { variants: v, t };
-  } catch (e) { if (saved) return { variants: saved.v, t: saved.t, viejo: true }; if (fixed.p[ref.set + '/' + ref.num] && ref.lang !== 'ja') return { variants: correct(ref, []), t: Date.now() }; throw e; }
+  } catch (e) { if (saved) return { variants: saved.v, t: saved.t, viejo: true }; if (fixed.p[ref.set + '/' + ref.num] && ref.lang !== 'ja') return { variants: named(ref, correct(ref, [])), t: Date.now() }; throw e; }
 }
 
 async function askInvest(path, key) {
