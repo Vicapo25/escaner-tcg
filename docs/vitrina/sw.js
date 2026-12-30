@@ -1,0 +1,14 @@
+// Vitrina abre sin red. Precios de One Piece y cartas nuevas: primero la red. Fotos de Pokémon: se guardan las vistas.
+const V = 'v1', APP = 'vitrina-' + V, BIG = 'vitrina-ojo-1', IMG = 'vitrina-fotos-1', BOX = 'vitrina-buzon';
+const U = p => new URL(p, self.registration.scope).href, SHELL = ['./', 'vitrina.css', 'fuente.woff2', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-180.png', ...['app', 'fx', 'store', 'cat', 'icons', 'ui', 'card', 'binder', 'home', 'browse', 'io', 'scan'].map(f => `js/${f}.js`), ...['db', 'data', 'eye', 'art', 'see', 'align', 'print', 'print-worker', 'fake'].map(f => `../js/${f}.js`), ...['index-en.json', 'index-es.json', 'index-ja.json', 'art-ja.json', 'tcg.json', 'prices.json', 'nuevas.json', 'op.json', 'op-precios.json', 'art.json', 'op-art.json', 'dorso.webp', 'dorso-ja.webp'].map(f => '../data/' + f)];
+self.addEventListener('install', e => e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL.map(u => new Request(U(u), { cache: 'no-cache' })))).then(() => self.skipWaiting())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('vitrina-') && ![APP, BIG, IMG, BOX].includes(n)).map(n => caches.delete(n)))).then(() => self.clients.claim())));
+const first = async (name, req, max) => { const c = await caches.open(name), hit = await c.match(req); if (hit) return hit; const r = await fetch(req); if (r.ok) { if (/\?v=/.test(req.url)) await c.delete(req, { ignoreSearch: true }); await c.put(req, r.clone()); if (max && Math.random() < .05) { const k = await c.keys(); for (const x of k.slice(0, Math.max(0, k.length - max))) await c.delete(x); } } return r; };
+self.addEventListener('fetch', e => {
+  const u = new URL(e.request.url), q = e.request;
+  if (q.method === 'POST' && u.pathname.endsWith('/recibir')) return e.respondWith((async () => { const f = (await q.formData()).get('archivo'); if (f) await (await caches.open(BOX)).put('archivo', new Response(f)); return Response.redirect(U('./?recibido'), 303); })()); if (q.method !== 'GET') return;
+  if (u.hostname === 'assets.tcgdex.net') { if (q.mode === 'cors') e.respondWith(first(IMG, q, 3000)); return; } if (u.origin !== location.origin) return;
+  if (/art-\d+\.bin$/.test(u.pathname)) return e.respondWith(first(BIG, q));
+  if (/\/data\/(prices|nuevas|op-precios|op|op-art)\.json$/.test(u.pathname)) return e.respondWith(caches.open(APP).then(async c => { try { const r = await fetch(q, { cache: 'no-cache', signal: AbortSignal.timeout(5000) }); if (!r.ok) throw 0; await c.put(q, r.clone()); return r; } catch { return (await c.match(q)) || Response.error(); } }));
+  e.respondWith(caches.open(APP).then(async c => (await c.match(q, { ignoreSearch: true })) || (q.mode === 'navigate' && await c.match(U('./'))) || fetch(q)));
+});

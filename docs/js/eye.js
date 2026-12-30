@@ -166,7 +166,7 @@ function report(F, unknown, t0, t1) {
   return { cards: tracks.map(t => ({ id: t.id, n: t.n, sim: t.sim, miss: t.miss, crisp: big(t.quad) > F.w * .4 ? crisp(F, t.quad) : 0, part: inside(F, t.quad) ? 1 : vis(F, t.quad), quad: t.quad.map(p => [p[0] / F.w, p[1] / F.h]), ids: t.ids })), unknown: unknown.map(q => q.map(p => [p[0] / F.w, p[1] / F.h])), ms: [t1 - t0, performance.now() - t1] };
 }
 onmessage = async ({ data: m }) => {
-  if (m.bank) { try { postMessage({ ready: await loadBank(m.bank, p => postMessage({ progress: p })) }); } catch { postMessage({ failed: true }); } return; }
+  if (m.bank) { try { postMessage({ ready: await loadBank(m.bank, p => postMessage({ progress: p }), m.more) }); } catch { postMessage({ failed: true }); } return; }
   if (m.imgs) { imgs = m.imgs; return; }
   if ('hint' in m) { hint = m.hint ? find(m.hint) : -1; if (hintUrl !== (m.url || '')) { hintUrl = m.url || ''; refs.delete('ficha'); if (hintUrl) load('ficha', [hintUrl]); } return; }
   if (m.reset) { tracks = []; tried = []; lost = []; hopes = []; return; }
