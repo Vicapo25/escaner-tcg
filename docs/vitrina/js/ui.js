@@ -1,8 +1,10 @@
 // Piezas comunes: dinero, foto de carta, fichas de rejilla, interruptores y la gráfica.
-import { el, svg, clamp, buzz } from './fx.js'; import { icon } from './icons.js'; import { cfg, items, onChange } from './store.js'; import { worth, price, LANGS } from './cat.js';
+import { el, svg, clamp, buzz, push, back, leave, calm, DRAWER } from './fx.js'; import { icon } from './icons.js'; import { cfg, items, onChange } from './store.js'; import { worth, price, LANGS } from './cat.js';
 const nf = (n, d) => n.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always' });
 export const eur = (n, short) => n == null ? 'Sin precio' : nf(n, short && Math.abs(n) >= 100 || Math.abs(n) >= 10000 ? 0 : 2) + ' €';
 export const signed = n => (n < 0 ? '−' : '+') + eur(Math.abs(n), true), pct = n => (n < 0 ? '−' : '+') + nf(Math.abs(n), Math.abs(n) < 10 ? 1 : 0) + ' %';
+/** Siempre con céntimos: para la cifra grande. */
+export const full = n => nf(n, 2) + ' €';
 export const secret = t => cfg.hide ? '••••' : t;
 /** «12,50», «12.5» o «1.250,00» → número; vacío o raro → null. */
 export function num(t) { t = String(t ?? '').replace(/[^\d.,-]/g, ''); if (!/\d/.test(t)) return null; const c = t.lastIndexOf(','), d = t.lastIndexOf('.'); if (c > d) t = t.replace(/\./g, '').replace(',', '.'); else if (d > c && c >= 0) t = t.replace(/,/g, ''); else if (d >= 0 && t.split('.').length > 2) t = t.replace(/\./g, ''); const n = parseFloat(t); return isFinite(n) ? n : null; }
@@ -15,13 +17,28 @@ export function pic(c, { big, cls = '', eager } = {}) {
   im.onerror = name; im.onload = () => im.classList.add('ya'); im.src = src; if (im.complete && im.naturalWidth) im.classList.add('ya'); box.append(im); return box;
 }
 export const tag = lang => ({ es: 'ES', en: 'EN', ja: 'JP', fr: 'FR', de: 'DE', it: 'IT', pt: 'PT', ko: 'KO', zh: 'ZH' })[lang] || '';
+const R = (y, h, f, x = 0, w = 21) => `<path fill="${f}" d="M${x} ${y}h${w}v${h}h-${w}z"/>`, V3 = (a, b, c) => R(0, 15, a, 0, 7) + R(0, 15, b, 7, 7) + R(0, 15, c, 14, 7);
+const FLAG = { es: R(0, 15, '#c8102e') + R(3.75, 7.5, '#ffc72c'), en: R(0, 15, '#1b2f73') + '<path d="M0 0l21 15M21 0 0 15" stroke="#fff" stroke-width="3"/><path d="M0 0l21 15M21 0 0 15" stroke="#d3142f" stroke-width="1.2"/><path d="M10.5 0v15M0 7.5h21" stroke="#fff" stroke-width="5"/><path d="M10.5 0v15M0 7.5h21" stroke="#d3142f" stroke-width="2.8"/>', ja: R(0, 15, '#fff') + '<circle cx="10.5" cy="7.5" r="4.5" fill="#c8102e"/>', fr: V3('#20419a', '#fff', '#e1303d'), de: R(0, 5, '#1c1c1c') + R(5, 5, '#dd1f26') + R(10, 5, '#ffcf1f'), it: V3('#12935a', '#fff', '#d32f3c'), pt: R(0, 15, '#13703f', 0, 8.4) + R(0, 15, '#d7282f', 8.4, 12.6) + '<circle cx="8.4" cy="7.5" r="2.9" fill="#ffd93b"/>', ko: R(0, 15, '#fff') + '<path d="M6.5 7.5a4 4 0 0 1 8 0z" fill="#cd2e3a"/><path d="M6.5 7.5a4 4 0 0 0 8 0z" fill="#1c4fa1"/>', zh: R(0, 15, '#de2910') + '<path fill="#ffde00" d="m5 2.5.8 2.300h2.400L6.300 6.200l.7 2.300-2-1.400-2 1.400.7-2.300-1.900-1.400h2.400z"/>' };
+/** Bandera del idioma de la carta. */
+export const flag = lang => el('i.fl.f-' + (FLAG[lang] ? lang : 'no'), { title: LANGS[lang] || '' });
+document.head.append(el('style', { textContent: Object.entries(FLAG).map(([l, g]) => `.f-${l}{background-image:url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 15">${g}</svg>`)}")}`).join('') }));
+/** Pastilla verde o roja con la flecha. */
+export const delta = (n, text) => el('span.dl' + (n < 0 ? '.dn' : '.up'), { innerHTML: icon(n < 0 ? 'dnr' : 'upr', 13) }, text);
+export const head = (t, more, go, cls = '') => el('div.hd' + (cls && '.' + cls), {}, el('h3', { textContent: t }), more && press(el('button.lk', { type: 'button', innerHTML: `<span>${more}</span>` + icon('next', 15) }), go));
+/** Abanico de cartas. */
+export const fan = (l, n = 4) => el('div.fan', { style: { '--n': Math.min(n, l.length) } }, ...l.slice(0, n).map((c, i) => { const p = pic(c); p.style.setProperty('--i', i); return p; }));
+/** Página que entra por la derecha y se cierra con atrás. */
+export function page(title, { sub, right, label = title } = {}) {
+  const body = el('div.p-sc.scroll'), root = el('div.layer.pagina', { role: 'dialog', 'aria-modal': 'true', 'aria-label': label }, el('div.p-top', {}, btn('back', 'Volver', () => back()), el('div.bv-t', {}, el('b', { textContent: title }), sub), right || el('span.ib')), body); document.body.append(root);
+  root.animate([{ transform: 'translate3d(100%,0,0)' }, { transform: 'none' }], { duration: calm.matches ? 0 : 340, easing: DRAWER }); push(() => leave(root, [{ transform: 'none' }, { transform: 'translate3d(100%,0,0)' }], { duration: 260, easing: DRAWER }), root); body.addEventListener('scroll', () => root.classList.toggle('bajo', body.scrollTop > 6), { passive: true }); return { root, body };
+}
 export const press = (e, f) => { e.addEventListener('click', ev => { buzz(6); f(ev); }); return e; };
 export const btn = (ic, label, f, cls = '') => press(el('button.ib' + (cls && '.' + cls), { type: 'button', 'aria-label': label, title: label, innerHTML: icon(ic) }), f);
 
 /** Fila de opciones; una elegida. get() dice cuál. */
 export function chips(opts, get, set, cls = '') {
   const row = el('div.chips.nodrag' + (cls && '.' + cls), { role: 'group' }), paint = () => { [...row.children].forEach(b => { const on = b.v === get(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); };
-  opts.forEach(([v, t]) => { const b = el('button', { type: 'button', textContent: t }); b.v = v; press(b, () => { set(v); paint(); b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }); row.append(b); }); paint(); row.paint = paint; return row;
+  opts.forEach(([v, t, ic]) => { const b = el('button', { type: 'button' }, ic || '', t); b.v = v; press(b, () => { set(v); paint(); b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }); row.append(b); }); paint(); row.paint = paint; return row;
 }
 /** Interruptor con pastilla que se desliza de una opción a otra. */
 export function seg(opts, get, set) {
@@ -32,21 +49,32 @@ export function stepper(get, set, min = 0) { const n = el('b', { textContent: ge
 export const field = (label, input, hint) => el('label.fld', {}, el('span', { textContent: label }), input, hint && el('small', { textContent: hint }));
 export const money = (v, set, ph = 'Sin apuntar') => { const i = el('input.money', { type: 'text', inputMode: 'decimal', placeholder: ph, value: v == null ? '' : nf(v, 2), enterKeyHint: 'done' }); i.onfocus = () => i.select(); i.onchange = () => { const n = num(i.value); set(n != null && n >= 0 ? n : null); i.value = n != null && n >= 0 ? nf(n, 2) : ''; }; i.onkeydown = e => { if (e.key === 'Enter') i.blur(); }; return i; };
 
-/** Ficha de la rejilla. */
-export function tile(c, { count = 0, lang = '', dim, sub, note, up } = {}) {
-  return el('button.tile' + (dim ? '.dim' : ''), { type: 'button', data: { k: c.key }, 'aria-label': `${c.name}, ${c.setName}, ${c.label}` }, pic(c), count > 1 && el('span.qty', { textContent: '×' + count }), lang && el('span.lg', { textContent: lang }), sub != null && el('span.t1', { textContent: sub }), note != null && el('span.t2' + (up > 0 ? '.up' : up < 0 ? '.dn' : ''), { textContent: note }));
+/** Ficha de la rejilla: bandera y precio sobre la carta, como una etiqueta; debajo, qué carta es. */
+export function tile(c, { count = 0, lang = '', grade = '', cond = '', dim, sub, note, up, plain: bare } = {}) {
+  const p = pic(c), price = sub != null && el('span.t1', { textContent: sub }); if (count > 1) p.append(el('span.qty', { textContent: '×' + count })); if (grade) p.append(el('span.gr', { textContent: grade })); if (!bare && (lang || price)) p.append(el('span.tg', {}, lang && flag(lang), price, cond && el('i.cd.' + cond)));
+  return el('button.tile' + (dim ? '.dim' : ''), { type: 'button', data: { k: c.key }, 'aria-label': `${c.name}, ${c.setName}, ${c.label}` }, p, el('span.tn', { textContent: c.name }), el('span.t2', {}, el('span', { textContent: c.label }), bare ? price : note != null && el('b' + (up > 0 ? '.up' : up < 0 ? '.dn' : ''), { textContent: note })));
 }
 
-/* ---------- gráfica: lo que valen y lo que pagaste ---------- */
+/* ---------- gráficas ---------- */
 const DAY = d => new Date(d + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+/** Curva suave que nunca inventa picos entre dos puntos. */
+function curve(P) {
+  const n = P.length; if (n < 3) return P.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(''); const h = [], s = [], m = []; for (let i = 0; i < n - 1; i++) { h[i] = P[i + 1][0] - P[i][0] || 1e-6; s[i] = (P[i + 1][1] - P[i][1]) / h[i]; }
+  m[0] = s[0]; m[n - 1] = s[n - 2]; for (let i = 1; i < n - 1; i++) m[i] = s[i - 1] * s[i] <= 0 ? 0 : 3 * (h[i - 1] + h[i]) / ((2 * h[i] + h[i - 1]) / s[i - 1] + (h[i] + 2 * h[i - 1]) / s[i]);
+  let d = `M${P[0][0].toFixed(1)} ${P[0][1].toFixed(1)}`; for (let i = 0; i < n - 1; i++) { const k = h[i] / 3; d += `C${(P[i][0] + k).toFixed(1)} ${(P[i][1] + m[i] * k).toFixed(1)} ${(P[i + 1][0] - k).toFixed(1)} ${(P[i + 1][1] - m[i + 1] * k).toFixed(1)} ${P[i + 1][0].toFixed(1)} ${P[i + 1][1].toFixed(1)}`; } return d;
+}
+let gid = 0; const W = 1000, H = 300;
+const area = (d, x0, x1) => { const id = 'g' + ++gid; return `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".34"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs><path fill="url(#${id})" d="${d}L${x1} ${H}L${x0} ${H}Z"/><path class="l1" d="${d}"/>`; };
+/** Gráfica pequeña, solo la forma. */
+export function spark(vals) { const lo = Math.min(...vals), hi = Math.max(...vals), k = hi - lo || 1, P = vals.map((v, i) => [i / (vals.length - 1) * W, H * .92 - (v - lo) / k * H * .8]); return el('div.spark' + (vals.at(-1) < vals[0] ? '.dn' : '.up'), { 'aria-hidden': 'true' }, svg(`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${area(curve(P), 0, W)}</svg>`)); }
 /** pts: [{ d: 'AAAA-MM-DD', v, p }]. onScrub(punto | null) mientras se pasa el dedo. */
 export function chart(pts, onScrub = () => {}) {
-  const W = 1000, H = 300, two = pts.some(p => p.p > 0), all = pts.flatMap(p => two ? [p.v, p.p] : [p.v]), lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo) * .12 || hi * .05 || 1, t0 = Date.parse(pts[0].d), t1 = Date.parse(pts.at(-1).d), X = p => t1 > t0 ? (Date.parse(p.d) - t0) / (t1 - t0) * W : W / 2, Y = v => H - (v - lo + pad) / (hi - lo + pad * 2) * H;
-  const path = k => pts.map((p, i) => (i ? 'L' : 'M') + X(p).toFixed(1) + ' ' + Y(p[k]).toFixed(1)).join(''), s = svg(`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="ar" d="${path('v')}L${W} ${H}L0 ${H}Z"/>${two ? `<path class="l2" d="${path('p')}"/>` : ''}<path class="l1" d="${path('v')}"/></svg>`);
-  const line = el('i.cx'), dot = el('i.dot'), plot = el('div.plot', { role: 'img', 'aria-label': `Valor del ${DAY(pts[0].d)} al ${DAY(pts.at(-1).d)}: de ${eur(pts[0].v)} a ${eur(pts.at(-1).v)}` }, s, line, dot), end = pts.at(-1), put = p => { const x = X(p) / W * 100, y = Y(p.v) / H * 100; line.style.left = dot.style.left = x + '%'; dot.style.top = y + '%'; }; put(end);
+  const two = pts.some(p => p.p > 0), all = pts.flatMap(p => two ? [p.v, p.p] : [p.v]), lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo) * .1 || hi * .05 || 1, t0 = Date.parse(pts[0].d), t1 = Date.parse(pts.at(-1).d), X = p => t1 > t0 ? (Date.parse(p.d) - t0) / (t1 - t0) * W : W / 2, Y = v => H - (v - lo + pad) / (hi - lo + pad * 2) * H, path = k => curve(pts.map(p => [X(p), Y(p[k] || 0)]));
+  const s = svg(`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${area(path('v'), X(pts[0]), X(pts.at(-1)))}${two ? `<path class="l2" d="${path('p')}"/>` : ''}</svg>`), end = pts.at(-1), vs = pts.map(p => p.v), top = Math.max(...vs), low = Math.min(...vs);
+  const line = el('i.cx'), dot = el('i.dot'), plot = el('div.plot', { role: 'img', 'aria-label': `Valor del ${DAY(pts[0].d)} al ${DAY(end.d)}: de ${eur(pts[0].v)} a ${eur(end.v)}` }, s, line, dot), put = p => { line.style.left = dot.style.left = X(p) / W * 100 + '%'; dot.style.top = Y(p.v) / H * 100 + '%'; }; put(end);
   const move = e => { const r = plot.getBoundingClientRect(), x = clamp((e.clientX - r.left) / r.width, 0, 1) * W; let b = pts[0]; for (const p of pts) if (Math.abs(X(p) - x) < Math.abs(X(b) - x)) b = p; if (plot.now !== b) { plot.now = b; put(b); buzz(4); onScrub(b, DAY(b.d)); } };
   plot.onpointerdown = e => { plot.setPointerCapture(e.pointerId); plot.classList.add('on'); move(e); }; plot.onpointermove = e => { if (plot.classList.contains('on') || e.pointerType === 'mouse') { plot.classList.add('on'); move(e); } }; const out = () => { plot.classList.remove('on'); plot.now = null; put(end); onScrub(null); }; plot.onpointerup = plot.onpointercancel = plot.onpointerleave = out;
-  return el('div.chart.nodrag', {}, plot, el('div.axis', {}, el('span', { textContent: DAY(pts[0].d) }), two && el('span.key', {}, el('i.k1'), 'Valor', el('i.k2'), 'Pagado'), el('span', { textContent: DAY(end.d) })));
+  return el('div.chart.nodrag' + (end.v < pts[0].v ? '.dn' : '.up'), {}, el('small.mx', { textContent: eur(top, true) }), plot, el('div.axis', {}, el('span', { textContent: DAY(pts[0].d) }), two && el('span.key', {}, el('i.k1'), 'Valor', el('i.k2'), 'Pagado'), !two && top > low && el('span', { textContent: 'Mínimo ' + eur(low, true) }), el('span', { textContent: DAY(end.d) })));
 }
 /** Repinta mientras el elemento siga en la página. */
 export function live(node, f) { const off = onChange(() => node.isConnected ? f() : off()); return off; }

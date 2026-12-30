@@ -25,6 +25,8 @@ export function meter() { let l = []; return { add(x, t = performance.now()) { l
 const stack = []; let waiting = null; history.replaceState({ v: 0 }, '');
 export const depth = () => stack.length;
 export function push(close, el) { stack.push({ close, el }); history.pushState({ v: stack.length }, ''); }
+/** Cambia la capa de arriba por otra (pasar de una carta a la siguiente). */
+export const swap = (close, el) => { stack[stack.length - 1] = { close, el }; };
 /** Cierra las n de arriba y espera a que el navegador haya vuelto. */
 export const back = (n = 1) => stack.length ? new Promise(ok => { waiting = ok; history.go(-Math.min(n, stack.length)); }) : Promise.resolve();
 addEventListener('popstate', e => { const n = e.state?.v || 0; while (stack.length > n) stack.pop().close(); const w = waiting; waiting = null; w?.(); });
@@ -54,11 +56,13 @@ export function toast(text, undo, word = 'Deshacer') {
 
 /* ---------- cuentakilómetros ---------- */
 /** Cada cifra es una columna que rueda hasta su número; los demás signos se quedan quietos. */
+/** Ancho de cada cifra (del 0 al 9) en la letra Cifras: así el 1 no deja huecos. */
+const DW = [0.666, 0.378, 0.564, 0.559, 0.609, 0.56, 0.573, 0.527, 0.562, 0.573];
 export function odometer(host) {
   host.classList.add('odo'); let now = []; const label = el('span.vh'), row = el('span', { 'aria-hidden': 'true' }); host.replaceChildren(label, row);
   return text => {
     label.textContent = text; const c = [...text].reverse(), out = [];
-    c.forEach((ch, i) => { const d = /\d/.test(ch), was = now[i]; let e = was && was.d === d ? was : null; if (!e) { e = { d, el: el(d ? 'span.dg' : 'span.ch') }; if (d) { e.col = el('span', {}, ...Array.from({ length: 10 }, (_, n) => el('i', { textContent: n }))); e.el.append(e.col); if (now.length) e.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 }); } } if (d) { e.col.style.transitionDelay = Math.min(i, 6) * 28 + 'ms'; const y = `translate3d(0,${-ch * 10}%,0)`; if (!was) requestAnimationFrame(() => requestAnimationFrame(() => { e.col.style.transform = y; })); else e.col.style.transform = y; } else e.el.textContent = ch; out.push(e); });
+    c.forEach((ch, i) => { const d = /\d/.test(ch), was = now[i]; let e = was && was.d === d ? was : null; if (!e) { e = { d, el: el(d ? 'span.dg' : 'span.ch') }; if (d) { e.col = el('span', {}, ...Array.from({ length: 10 }, (_, n) => el('i', { textContent: n }))); e.el.append(e.col); if (now.length) e.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 }); } } if (d) { e.el.style.width = DW[ch] + 'em'; e.col.style.transitionDelay = Math.min(i, 6) * 28 + 'ms'; const y = `translate3d(0,${-ch * 10}%,0)`; if (!was) requestAnimationFrame(() => requestAnimationFrame(() => { e.col.style.transform = y; })); else e.col.style.transform = y; } else e.el.textContent = ch; out.push(e); });
     now = out; row.replaceChildren(...[...out].reverse().map(e => e.el));
   };
 }

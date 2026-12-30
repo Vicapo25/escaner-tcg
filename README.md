@@ -23,10 +23,10 @@ PWA estática para escanear cartas de Pokémon TCG (EN / ES / JP) y ver si compe
 
 Otra app, en `/vitrina/`: la colección propia de Pokémon y One Piece, con lo pagado, lo que vale, binders e importación desde otras apps. Los datos viven solo en el móvil (IndexedDB «vitrina»).
 
-- `store.js` guarda · `cat.js` catálogo, buscador y precios · `home.js`, `binder.js`, `browse.js`, `card.js`, `scan.js`, `io.js` pantallas · `fx.js` muelles, capas y hojas · `ui.js` piezas comunes. Usa del escáner `data.js`, `eye.js`, `art.js` y `print-worker.js`.
+- `store.js` guarda · `cat.js` catálogo, buscador y precios · `past.js` historial · `dash.js` (Inicio y valor), `home.js` (Colección), `binder.js`, `browse.js`, `card.js`, `scan.js`, `io.js` pantallas · `fx.js` muelles, capas y hojas · `ui.js` piezas comunes. Usa del escáner `data.js`, `eye.js`, `art.js` y `print-worker.js`.
 - One Piece: `tools/build-op.mjs` genera catálogo, precios y huellas; corre a diario en `precios.yml`. Lo que no cuadra entre catálogos se queda sin precio en euros.
 - `docs/vitrina/js/main.js` y `docs/vitrina/app.css` son un rescate para quien tuviera el escáner v33 o anterior, no parte de la app. No borrar.
-- Pruebas: `node tests/vitrina.mjs basico|binders|traer|escaner|muchas`, `tests/convivir.mjs` (las dos apps sin pisarse) y `tests/juegos.mjs` (que el reconocedor no mezcle juegos).
+- Pruebas: `node tests/vitrina.mjs basico|inicio|binders|traer|escaner|muchas`, `tests/convivir.mjs` (las dos apps sin pisarse) y `tests/juegos.mjs` (que el reconocedor no mezcle juegos).
 - Al cambiar algo suyo, sube `V` en `docs/vitrina/sw.js`; si es de lo compartido, sube las dos.
 
 Al cambiar algo en `docs/`, sube `V` en `docs/sw.js` para que los móviles reciban la versión nueva.

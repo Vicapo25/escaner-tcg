@@ -29,7 +29,7 @@ export const cardOf = it => card(it.key, it.lang) || { ...it.snap, key: it.key, 
 export const snap = c => ({ name: c.name, setName: c.setName, set: c.set, num: c.num, label: c.label, img: c.img, big: c.big, v: c.v, code: c.code });
 
 /* ---------- sets y búsqueda ---------- */
-export function sets(g) { if (g === 'op') return op.sets.map(s => ({ g, ed: 'op', id: s.id, name: s.n, code: s.id, date: s.d, n: s.c.length })); const es = new Map(getIndex('es').sets.map(s => [s.id, s])); return ['en', 'ja'].flatMap(l => getIndex(l).sets.map(s => ({ g: 'pk', ed: l === 'ja' ? 'ja' : 'w', id: s.id, name: l === 'en' && es.get(s.id)?.n || s.n, alt: s.n, code: s.a || s.id, date: s.d, n: s.c.length }))).sort((a, b) => b.date.localeCompare(a.date)); }
+export function sets(g) { if (g === 'op') return op.sets.map(s => ({ g, ed: 'op', id: s.id, name: s.n, code: s.id, date: s.d, n: s.c.length })); const es = new Map(getIndex('es').sets.map(s => [s.id, s])); return ['en', 'ja'].flatMap(l => getIndex(l).sets.map(s => ({ g: 'pk', ed: l === 'ja' ? 'ja' : 'w', id: s.id, name: l === 'en' && es.get(s.id)?.n || s.n, alt: s.n, code: s.a || s.id, date: s.d, n: s.c.length, logo: l === 'en' ? es.get(s.id)?.i || s.i || '' : '' }))).sort((a, b) => b.date.localeCompare(a.date)); }
 export const setInfo = (ed, id) => sets(ed === 'op' ? 'op' : 'pk').find(s => s.ed === ed && s.id === id);
 export const keysOf = (ed, id) => ed === 'op' ? (op.sets.find(s => s.id === id)?.c || []).map(c => 'op|' + c[0]) : (getIndex(ed === 'ja' ? 'ja' : 'en').sets.find(s => s.id === id)?.c || []).map(c => `${ed}|${id}|${normNum(c[0])}`);
 let list = null;
