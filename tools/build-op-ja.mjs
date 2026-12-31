@@ -10,7 +10,7 @@ async function get(u, kind = 'arrayBuffer') { for (let t = 0; ; t++) try { const
 const pool = async (l, n, f) => { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < l.length) await f(l[i++]); })); }, dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
 const see = async b => vec(integral(await sharp(Buffer.from(b)).ensureAlpha().resize(SW, SH, { fit: 'fill' }).raw().toBuffer())), path = id => id.split('-')[0] + '/' + id;
 /* a mano: la P-072 de la caja MONSTERS y la de Asia son a tinta; en Limitless solo está la dorada de Best Selection */
-const PC = 'https://storage.googleapis.com/images.pricecharting.com/', HAND = { c804768: PC + 'ea5qqbir3wav7hcs/', c870417: PC + 'zoownr6zdurumgu7/' };
+const PC = 'https://storage.googleapis.com/images.pricecharting.com/', HAND = { c804768: PC + 'ea5qqbir3wav7hcs/', c870417: PC + 'zoownr6zdurumgu7/', c902504: '!', c928349: '!', c928350: '!', c928351: '!' };
 /* huellas de las inglesas */
 const meta = R('op-art.json'), bin = fs.readFileSync(new URL('op-art-0.bin', D)), prints = new Map(); let n = 0;
 for (const [, , l] of meta.sets) for (const id of l) { const b = bin.subarray(n * BYTES, ++n * BYTES), v = new Float32Array(DIM); for (let k = 0; k < BYTES; k++) { v[k * 2] = (b[k] >> 4) - 8; v[k * 2 + 1] = (b[k] & 15) - 8; } const q = Math.sqrt(dot(v, v)) || 1; prints.set(id, v.map(a => a / q)); }
@@ -32,7 +32,7 @@ await pool(todo, 6, async ([num, all]) => {
   }
 });
 /* PriceCharting tiene las que Limitless no: promos y los sets recién salidos (tools/fotos-pc.json, { número: [[foto, edición]] }, recogido a mano). Mismo criterio: manda el dibujo, no el nombre. */
-const PCJ = R('../../tools/fotos-pc.json') || {}, name = out.j._n ||= {}, weak = f => !f || /^[~=]/.test(f), ES = { Event: 'Evento', 'Full Art': 'Arte completo', 'Alternate Art': 'Arte alternativo', Tournament: 'Torneo', Winner: 'Ganador', Judge: 'Juez', 'Magazine Promo': 'Promo de revista', Comic: 'Promo del cómic', 'Promotion Pack': 'Pack promocional', 'Live Action': 'Imagen real' }; let pcs = 0;
+const PCJ = R('../../tools/fotos-pc.json') || {}, name = out.j._n ||= {}, weak = f => !f || /^[~=!]/.test(f), ES = { Event: 'Evento', 'Full Art': 'Arte completo', 'Alternate Art': 'Arte alternativo', Tournament: 'Torneo', Winner: 'Ganador', Judge: 'Juez', 'Magazine Promo': 'Promo de revista', Comic: 'Promo del cómic', 'Promotion Pack': 'Pack promocional', 'Live Action': 'Imagen real' }; let pcs = 0;
 await pool(Object.entries(PCJ).filter(([num, l]) => l.some(([k]) => !(day - out.no['pc:' + k] < 30)) && ([...en.get(num) || []].some(c => weak(out.j[c[0]])) || (ja.get(num) || []).some(c => weak(out.j[c[0]])))), 6, async ([num, l]) => {
   const got = []; for (const [k, label] of l) { const b = await get(PC + k + '/240.jpg'); out.no['pc:' + k] = day; if (b) got.push([k, await see(b), label]); } if (!got.length) return; const top = v => got.map(([k, w, label]) => [dot(v, w), k, label]).sort((a, b) => b[0] - a[0]);
   for (const c of en.get(num) || []) { const p = prints.get(String(c[0])); if (!p || !weak(out.j[c[0]])) continue; const best = top(p)[0]; if (best[0] > .68) { out.j[c[0]] = PC + best[1] + '/'; pcs++; } }
