@@ -78,3 +78,4 @@ h1{flex:0 1 auto;min-width:0;font-size:16px;line-height:24px;font-weight:800;ove
 #sVer{font-size:14px;font-weight:500;opacity:.65;margin-left:6px}#set details summary{padding:12px 0;font-size:16px;cursor:pointer}#set details p{margin:0 0 14px}
 #sKey:not(:focus):not(:placeholder-shown){-webkit-text-security:disc}  /* la clave no se ve en capturas ni vídeos; al tocarla, sí */
 #set{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-top:0}#set>*{flex:none}#set .bar{position:sticky;top:0;z-index:1;background:var(--bg);padding:calc(var(--st) + 10px) 0 6px}
+#home{display:flex;align-items:center;gap:2px;height:44px;padding-right:12px;margin-left:-6px;color:#fff;font-size:16px;font-weight:700;text-decoration:none}#home[hidden]{display:none}#home svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}

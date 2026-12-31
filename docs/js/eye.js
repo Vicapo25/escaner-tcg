@@ -1,5 +1,5 @@
 // Worker: recibe fotogramas pequeños y devuelve las cartas que ve, ya identificadas y seguidas.
-import { SW, SH, backId, loadBank, integral, findArt, fit, twins, across, idOf, artSim, sure } from './art.js';
+import { SW, SH, backId, loadBank, integral, findArt, fit, one, twins, across, idOf, artSim, sure } from './art.js';
 import { findQuads, warp, homography, at, center, dist } from './see.js';
 import { align, grays, template, templateFrom, TW, TH } from './align.js';
 
@@ -66,9 +66,23 @@ function hoped(F) {
   hopes = hopes.filter(h => h.until > turn && !tracks.some(t => dist(center(t.quad), center(h.r.from)) < big(t.quad) * .5));
   for (const h of hopes) { const got = h.r.list.slice(0, h.deep).filter(x => ref(x.i, 0)).length; if (got <= (h.got || 0)) continue; h.got = got; if (verify(F, h.r, h.deep)) { hopes = hopes.filter(x => x !== h); tracks.push(setCard({ id: next++, n: 1 }, h.r)); return hoped(F); } }
 }
+/** Ajusta cada lado al filo que se ve a menos de un 5 %: la recta con más salto de color, y de varias parecidas, la de más afuera. */
+function rim(F, q) {
+  const { d, w, h } = F, M = homography(q), n = 40, K = 26, S = .055, px = (u, v, o) => { const [X, Y] = at(M, u, v), x = Math.round(X - .5), y = Math.round(Y - .5); if (x < 0 || y < 0 || x >= w || y >= h) return false; const p = (y * w + x) * 4; o[0] = d[p]; o[1] = d[p + 1]; o[2] = d[p + 2]; return true; }, a = [0, 0, 0], b = [0, 0, 0];
+  const L = [[1, 0, 1], [0, 1, -1], [1, 1, -1], [0, 0, 1]].map(([flat, far, dir]) => {                // arriba, derecha, abajo, izquierda
+    const G = []; for (let i = 0; i < n; i++) { const u = .08 + .84 * i / (n - 1), r = new Float32Array(2 * K + 1); for (let k = -K; k <= K; k++) { const e = far + dir * k / K * S * (flat ? 63 / 88 : 1), s = .012 * dir * (flat ? 63 / 88 : 1); if ((flat ? px(u, e - s, a) && px(u, e + s, b) : px(e - s, u, a) && px(e + s, u, b))) r[k + K] = Math.min(60, Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2])); } G.push(r); }
+    const all = []; let top = 0; for (let m = -12; m <= 12; m++) for (let k = -K; k <= K; k++) { let s = 0; for (let i = 0; i < n; i++) { const z = Math.round(k + m * (i / (n - 1) - .5) * 2) + K; s += G[i][z] || 0; } s /= n; all.push([s, k, m]); if (s > top) top = s; }
+    if (top < 18) return [far, far]; const m = all.filter(x => x[0] > top * .9).sort((x, y) => x[1] - y[1]), out = m[0][1], l = m.filter(x => x[1] < out + 5).sort((x, y) => y[0] - x[0])[0], e = z => far + dir * z / K * S * (flat ? 63 / 88 : 1), sl = l[2] / .84; return [e(l[1] - sl), e(l[1] + sl)];
+  }), X = (H, V) => { const mh = L[H][1] - L[H][0], mv = L[V][1] - L[V][0], y = (L[H][0] + mh * L[V][0]) / (1 - mh * mv); return at(M, L[V][0] + mv * y, y); };
+  return [X(0, 3), X(0, 1), X(2, 1), X(2, 3)];
+}
+/** Sin foto de catálogo (One Piece), el seguimiento se queda con el marco del primer encaje, que puede venir corrido: si se ve el filo de la carta y con él encaja igual de bien, vale el filo. */
+function snug(F, t, near) {
+  let q = t.quad, top = fit(look(F, q), t.art).sim - .07; for (let o of near) { if (dist(o[0], q[0]) > dist(o[2], q[0])) o = flip(o); const s = one(look(F, o), t.art); if (s > top) { top = s; t.quad = o; } } return t.quad = rim(F, t.quad);
+}
 /** Sigue una carta grande encajando su dibujo: vale aunque se salga del cuadro. */
 function hold(F, t, near) {
-  if (!t.T) { const T = ref(t.art); if (T) t.T = T; else if (T === null && t.n > 3 && !t.miss && t.sim > .62 && inside(F, t.quad)) t.T = templateFrom(F, t.quad); if (!t.T) return null; }
+  if (!t.T) { const T = ref(t.art); if (T) t.T = T; else if (T === null && t.n > 3 && !t.miss && t.sim > .62 && inside(F, t.quad)) t.T = templateFrom(F, t.quad = snug(F, t, near())); if (!t.T) return null; }
   const to = big(t.quad) > F.w * 1.3 ? 2 : 1; let a = align(gray(F), t.quad, t.T, { from: 1, to, turns: 5 });
   if (!a || a.score < .55) for (const q of [t.quad, ...near()]) { const b = align(gray(F), dist(q[0], t.quad[0]) > dist(q[2], t.quad[0]) ? flip(q) : q, t.T, { to }); if (b && (!a || b.score > a.score)) a = b; if (a?.score > .6) break; }
   return a && a.score > (t.score > .7 ? .5 : .42) && (a.seen < .9 || a.art > .3) && a.seen > .1 && big(a.quad) > F.w * .12 ? a : false;
@@ -88,7 +102,7 @@ function recall(F) {
   if (lost.length) { const x = lost[turn % lost.length], a = seek(F, x.t.T, x.t.quad); if (a) { Object.assign(x.t, { quad: a.quad, score: a.score, miss: 0 }); tracks.push(x.t); lost = lost.filter(y => y !== x); } return; }
   if (tracks.length) return;
   // la carta de la ficha se sigue buscando aunque solo se enseñe una esquina, y también los dorsos
-  const i = turn % 2 && hint >= 0 ? hint : backId(turn % 4 > 1), T = i === hint && hintUrl ? refs.get('ficha') : ref(i), a = T && seek(F, T, null, i === hint ? .54 : .6); if (a) tracks.push({ id: next++, n: 1, art: i, sim: .7, score: a.score, gap: 1, quad: a.quad, proved: true, T, miss: 0, ids: [[...idOf(i), .7, 1]] });
+  const i = turn % 2 && hint >= 0 ? hint : (ope ??= find(['dorso', 'op', ''])) >= 0 && turn % 3 === 0 ? ope : backId(turn % 4 > 1), T = i === hint && hintUrl ? refs.get('ficha') : ref(i), a = T && seek(F, T, null, i === hint ? .54 : .6); if (a) tracks.push({ id: next++, n: 1, art: i, sim: .7, score: a.score, gap: 1, quad: a.quad, proved: true, T, miss: 0, ids: [[...idOf(i), .7, 1]] });
 }
 
 /** Lo que no se reconoce se reintenta cada vez más espaciado: así el tiempo va para las cartas que faltan. */
@@ -109,6 +123,7 @@ function gaps(F) {
   return out;
 }
 
+let ope = null;                                             // dorso de One Piece, si su índice está cargado (Vitrina)
 const pairs = new Map();
 /** Con la carta entera no se ha encontrado su pareja en el otro mundo (japonesa ↔ occidental): se busca solo por el dibujo. */
 const other = i => { if (!pairs.has(i)) { if (pairs.size > 300) pairs.clear(); pairs.set(i, across(i).slice(0, 4)); } return pairs.get(i); };

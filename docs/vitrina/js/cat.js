@@ -8,7 +8,8 @@ export const plain = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,
 const tint = { Red: '#a3262b', Green: '#1f7a4d', Blue: '#22609e', Purple: '#6a3d92', Black: '#3b3d45', Yellow: '#a88416' };
 let op = null, opP = { e: {}, j: {}, u: {}, usd: 0 }, opBy = new Map(), P = {}, saveT = 0;
 const TCG = id => 'https://tcgplayer-cdn.tcgplayer.com/product/' + id;
-const LIM = f => { const u = `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/${f}_JP.webp`; return { img: u, big: u }; }, enPic = id => ({ img: TCG(id) + '_400w.jpg', big: TCG(id) + '_in_1000x1000.jpg' }); let fotos = {};
+/** Unas pocas no tienen foto en TCGplayer, que manda un cartel de «Image Coming Soon»: esas (op.json, lim) salen de Limitless. */
+const LIM = (f, l = 'JP') => { const u = `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/${f}_${l}.webp`; return { img: u, big: u }; }, enPic = id => op?.lim?.[id] != null ? op.lim[id] ? { ...LIM(op.lim[id].replace('~', ''), 'EN'), foto: op.lim[id][0] === '~' ? 'Foto orientativa: es otra versión con el mismo número.' : '' } : { img: '', big: '' } : ({ img: TCG(id) + '_400w.jpg', big: TCG(id) + '_in_1000x1000.jpg' }); let fotos = {};
 /** Foto japonesa de una One Piece (docs/data/op-fotos.json). Si no hay la suya, la más parecida y foto dice cuál es, para que nadie la confunda. */
 function fotoJa(id, c) { const f = fotos[id], en = id[0] === 'c' ? c[7] : id, alt = en ? enPic(en) : { img: '', big: '' }, INGLESA = 'Foto de la edición inglesa: de la japonesa no hay ninguna que pueda enseñar.'; if (!f) return { ...alt, foto: id[0] === 'c' ? 'Foto orientativa: puede ser otra versión con el mismo número.' : INGLESA }; if (f[0] === '=') return { ...enPic(f.slice(1)), foto: INGLESA }; const r = f.startsWith('http') ? { img: f + '1600.jpg', big: f + '1600.jpg' } : LIM(f.replace('~', '')); return { ...r, alt: alt.img, foto: f[0] === '~' ? 'Foto orientativa: es otra versión con el mismo número.' : '' }; }
 /** Promos japonesas de One Piece: «op|c» y su producto de Cardmarket. Solo existen en japonés. */
@@ -30,6 +31,12 @@ export function card(key, lang) {
   const r = ed === 'ja' ? byId('ja', a, b) : lang === 'es' ? byId('es', a, b) : byId('en', a, b) || byId('es', a, b); if (!r) return null;
   const pic = r.img || (ed === 'w' && (byId('en', a, b)?.img || byId('es', a, b)?.img)) || r.ref; return { key, g: 'pk', ed, set: r.set, setName: r.setName, code: r.code || r.set, num: r.num, label: numLabel(r), name: r.name, v: '', r: '', tint: '#2b2e36', img: pic ? pic + '/low.webp' : '', big: pic ? pic + '/high.webp' : '', borrowed: !r.img && !!pic, foto: !r.img && pic ? 'Foto de otra edición: de esta no hay ninguna.' : '', ref: r };
 }
+/** ¿Tiene foto propia? Entonces también tiene huella, y el escáner la distingue por el dibujo. */
+export const ownPhoto = key => { const f = fotos[key.slice(3)]; return !!f && !/^[~=]/.test(f); };
+/** La inglesa de la que es gemela una promo japonesa. */
+export const enOf = key => { const c = key.startsWith('op|c') && opBy.get(key.slice(3))?.[1]; return c && c[7] ? 'op|' + c[7] : ''; };
+/** Lo que la cámara sabe revisar: Pokémon por las dos caras y One Piece por el dorso azul (el de líderes y DON!! es otro). */
+export const checkable = c => c.g === 'pk' || c.g === 'op' && c.num !== 'DON!!' && !/^L/.test(c.r);
 /** Las tiradas japonesas de una carta de One Piece catalogada en inglés. */
 export const jaOf = key => key.startsWith('op|') && key[3] !== 'c' ? twinJa.get(card(key)?.num) || [] : [];
 /** Ficha de una carta tuya: del catálogo o, si algún día faltara, de lo que se guardó con ella. */

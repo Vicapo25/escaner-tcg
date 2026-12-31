@@ -14,9 +14,9 @@ const $ = id => document.getElementById(id), LS = localStorage;
 const num2 = n => n.toLocaleString('es-ES', n >= 1000 ? { maximumFractionDigits: 0, useGrouping: 'always' } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur = n => n == null ? '—' : num2(n) + ' €', corto = n => n >= 100 ? Math.round(n).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €' : eur(n);
 const st = { west: 'en', lg: null, pct: Math.min(100, Math.max(1, +LS.pct || 80)), card: null, vars: [], vi: 0, ask: '', shot: '', busy: false, track: null, res: null, skip: null, pinned: false };
 const video = $('video'), votes = new Votes();
-let track, lastPsa = ''; const VERSION = 34;
+let track, lastPsa = ''; const VERSION = 35;
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
-const say = t => { if ($('status').textContent !== t) $('status').textContent = t; };
+const FOREIGN = 'No la reconozco: acércala. ¿Es de One Piece? Toca aquí', say = t => { if ($('status').textContent !== t) { $('status').textContent = t; $('status').style.pointerEvents = t === FOREIGN ? 'auto' : ''; } };
 let tt; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2200); };
 const sheetOpen = () => !!document.querySelector('.sheet:not([hidden])');
 
@@ -134,8 +134,11 @@ function other(now, back) {
   const big = !back && live.unknown.some(q => Math.hypot((q[1][0] - q[0][0]) * innerWidth, (q[1][1] - q[0][1]) * innerHeight) > innerWidth * .45 && q.every(p => p[0] > -.05 && p[0] < 1.05)); if (big) live.oddAt = now;
   if (back || now - (live.oddAt || -1e9) > 1200) { live.odd = 0; return false; } live.odd ||= now; if (live.tracks.has(st.track) && !live.tracks.get(st.track).miss) return false;
   const T = now - live.odd; if (st.card) { if (!st.track) return false; if (T > 700) $('panel').classList.add('old'); if (T > 3000 && $('pad').hidden && !(st.ask && !st.read)) hide(true); return true; }
-  if (T < 5000) return false; say('No la reconozco: acércala o usa «Buscar»'); return true;
+  if (T < 5000) return false; say(FOREIGN); return true;
 }
+/** Este visor solo sabe de Pokémon. Las de One Piece se escanean y se revisan en Vitrina. */
+if (new URLSearchParams(location.search).has('vitrina')) $('home').hidden = false;
+$('status').addEventListener('click', e => { if ($('status').textContent !== FOREIGN) return; e.stopPropagation(); location.href = 'vitrina/?escanear'; });
 /** Al sacar una carta de la carpeta para girarla se ven las de al lado y su ficha se cierra: si lo siguiente que se enseña de cerca es un dorso, es el suyo. */
 function turned(now) {
   const p = st.past; if (!p || st.card) return; if (now - p.at > 12000) { st.past = null; return; }

@@ -11,6 +11,7 @@ const EDGE = 2.45, SHIFT = { cel25: .21, '30th': .22 };             // coleccion
 const CUT = { col1: 1.44, sm1: 1.44, sm2: 1.44, sm3: 1.44, sm4: 1.44, sm5: 1.44, sm6: 1.44, sm7: 1.44, smp: 1.44, sm9: 1.1 };   // imágenes inglesas recortadas: mm que les faltan por lado
 /** Datos de la imagen de catálogo según su dirección, o null si con ella no se puede medir. Del dorso, el ancho real de cada borde. */
 export function plan(url) {
+  if (/dorso-op\.webp/.test(url)) return { cut: 0, back: true, f: [2.47, 2.47, 2.51, 2.51] };
   if (/dorso\.webp/.test(url)) return { cut: 0, back: true, f: [2.97, 3.06, 3.24, 3.04] };
   const m = /\/(en|es|ja)\/(bw|col|xy|sm|swsh|sv|me|S|SV)\/([^/]+)\//.exec(url); if (!m) return null; const [, l, , set] = m; if (l === 'en' && (set === 'sm8' || set === 'bwp')) return null;
   const k = SHIFT[set] || 0; return { cut: l === 'en' && CUT[set] || 0, f: [EDGE + k, EDGE - k, EDGE, EDGE] };

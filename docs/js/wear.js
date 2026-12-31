@@ -25,17 +25,20 @@ function whiteBy(img, quad, ref) {
   return Math.min(...ch.map(a => a.length)) < 25 ? null : ch.map((a, c) => Math.max(40, med(a) * ref.top[c]));
 }
 /** Imagen de catálogo lista para comparar. En el dorso, su blanco es el de su propia bola. */
-export function reference(d, back) {
+/* El de One Piece no tiene bola: su blanco son las letras, y su borde es un azul mucho más gris. */
+const OPE = { x0: .15, x1: .855, y0: .69, y1: .762, top: .88, azul: (r, g, b) => b > r + .02 && b > g + .012 && Math.max(r, g, b) < .66 };
+export function reference(d, back, ope) {
+  if (back && ope) { const ch = [[], [], []]; for (let y = 134 * OPE.y0 | 0; y < 134 * OPE.y1; y++) for (let x = 96 * OPE.x0 | 0; x < 96 * OPE.x1; x++) for (let c = 0; c < 3; c++) ch[c].push(d[(y * 96 + x) * 4 + c]); return { d, top: ch.map(a => a.sort((p, q) => p - q)[a.length * OPE.top | 0]), spot: OPE }; }
   if (!back) return { d, top: [255, 255, 255] }; const ch = [[], [], []]; for (let y = 72; y < 83; y++) for (let x = 40; x < 57; x++) for (let c = 0; c < 3; c++) ch[c].push(d[(y * 96 + x) * 4 + c]); return { d, top: ch.map(a => a.sort((p, q) => p - q)[a.length * .7 | 0]) };
 }
 function unroll(img, quad, off, { ref, front } = {}) {
   const get = sampler(img, quad), S = new Float32Array(PATH.length * DEPTH * 3);
   PATH.forEach(([x, y, nx, ny], i) => { for (let j = 0; j < DEPTH; j++) { const t = j - OUT + .5 + (off ? off[i] : 0); get(x + nx * t, y + ny * t, S, (i * DEPTH + j) * 3); } });
-  const t = [0, 0, 0], ch = [[], [], []]; for (let y = .54; y < .62; y += .01) for (let x = .42; x < .59; x += .01) { get(x * CARD, y * H, t, 0); if (t[0] >= 0) t.forEach((v, c) => ch[c].push(v)); }
-  const own = () => ch.map(a => Math.max(40, a.sort((p, q) => p - q)[a.length * .7 | 0] || 0)), white = !front && ch[0].length > 80 ? own() : ref && whiteBy(img, quad, ref); return white && { S, white, front };
+  const t = [0, 0, 0], ch = [[], [], []]; const p = ref?.spot; for (let y = p ? p.y0 : .54; y < (p ? p.y1 : .62); y += p ? .005 : .01) for (let x = p ? p.x0 : .42; x < (p ? p.x1 : .59); x += .01) { get(x * CARD, y * H, t, 0); if (t[0] >= 0) t.forEach((v, c) => ch[c].push(v)); }
+  const own = () => ch.map(a => Math.max(40, a.sort((u, v) => u - v)[a.length * (p?.top || .7) | 0] || 0)), white = !front && ch[0].length > 80 ? own() : ref && whiteBy(img, quad, ref); return white && { S, white, front, azul: p?.azul || azul };
 }
 /** Color del borde en cada punto (mediana de los alrededores, a media profundidad) y si sirve para ver el blanco encima: azul en el dorso; en el frontal, liso y no muy claro, o blanco del todo entre tramos así (puede ser cartón a la vista). */
-function border({ S, white, front }) {
+function border({ S, white, front, azul }) {
   const n = PATH.length, step = 8, m = Math.ceil(n / step), raw = Array.from({ length: m }, (_, i) => [0, 1, 2].map(c => med((front ? [5, 7, 9, 11, 13] : [10, 12, 14, 16, 18]).map(j => S[(Math.min(n - 1, i * step) * DEPTH + OUT + j) * 3 + c] / white[c]))));
   return raw.map((_, i) => { const l = []; for (let k = -5; k <= 5; k++) l.push(raw[(i + k + m) % m]); const r = [0, 1, 2].map(c => med(l.map(v => v[c]))), own = raw[i]; if (front) return { r, pale: false, blue: Math.min(...r) >= 0 && Math.min(...r) < TOP && (Math.abs(own[0] - r[0]) + Math.abs(own[1] - r[1]) + Math.abs(own[2] - r[2]) < .3 || Math.min(...own) > .62 && Math.max(...own) - Math.min(...own) < .22) }; return { r, pale: Math.min(...own) > .35 && own[0] - own[2] < .25, blue: azul(...r) && Math.abs(own[0] - r[0]) + Math.abs(own[2] - r[2]) < .4 }; });
 }
@@ -88,10 +91,10 @@ function move(q, E) {
 }
 /** Primer encaje, con más recorrido (±4 mm): dónde se entra en el borde azul viniendo de fuera. */
 function coarse(img, quad, opt) {
-  const get = sampler(img, quad), white = unroll(img, quad, null, opt)?.white; if (!white) return quad; const t = [0, 0, 0], FAR = 40, P = [[], [], [], []], len = [0, 0, 0, 0];
+  const get = sampler(img, quad), white = unroll(img, quad, null, opt)?.white, tone = opt.ref?.spot?.azul, blue = (r, g, b) => tone ? tone(r, g, b) : b - r > .12 && azul(r, g, b); if (!white) return quad; const t = [0, 0, 0], FAR = 40, P = [[], [], [], []], len = [0, 0, 0, 0];
   for (const [i, [x, y, nx, ny, part]] of PATH.entries()) {
     if (part & 1) continue; const g = part >> 1, k = ++len[g]; if (i % 8) continue; let run = 0;
-    for (let j = -FAR; j < FAR; j++) { get(x + nx * j, y + ny * j, t, 0); const a = t[0] / white[0], b = t[2] / white[2]; if (t[0] >= 0 && b - a > .12 && azul(a, t[1] / white[1], b)) { if (++run === 8) { if (j - 7 > -FAR) P[g].push([k, j - 7]); break; } } else run = 0; }
+    for (let j = -FAR; j < FAR; j++) { get(x + nx * j, y + ny * j, t, 0); const a = t[0] / white[0], b = t[2] / white[2]; if (t[0] >= 0 && blue(a, t[1] / white[1], b)) { if (++run === 8) { if (j - 7 > -FAR) P[g].push([k, j - 7]); break; } } else run = 0; }
   }
   const E = P.map((p, g) => vote(p, len[g], 3)); return E.filter(Boolean).length < 2 ? quad : move(quad, E);
 }

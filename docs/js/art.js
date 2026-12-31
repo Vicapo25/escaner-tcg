@@ -86,6 +86,8 @@ export function fit(I, i, [z, dx, dy] = [1, 0, 0], cache = new Map()) {
   for (const st of [.03, .015, .008]) for (let go = 1, g = 0; go && g < 5; g++) { go = 0; for (const [a, b, e] of [[st, 0, 0], [-st, 0, 0], [0, st, 0], [0, -st, 0], [0, 0, st], [0, 0, -st]]) { const t = sim(z + a, dx + b, dy + e); if (t > s) { s = t; z += a; dx += b; dy += e; go = 1; } } }
   return { i, sim: s, z, dx, dy };
 }
+/** Parecido con una carta tal cual está encuadrada, sin mover nada. */
+export const one = (I, i) => simOf(query(I, 1, 0, 0, true), i);
 /** Cartas más parecidas, de mayor a menor. wide = la carta puede estar mal encuadrada. */
 export function findArt(I, { wide = false, max = 12, deep = wide ? 160 : 40 } = {}) {
   if (!bank) return []; const { n, c, cinv } = bank, best = new Float32Array(n).fill(-1), arg = new Uint8Array(n), pos = wide === 'in' ? IN : wide ? WIDE : NEAR;

@@ -164,3 +164,7 @@ h1{font:700 31px/1.1 var(--cif);letter-spacing:-.015em}h2{font:700 23px/1.2 var(
 .apuesta .big-g b{white-space:normal;font-size:19px;line-height:1.25}.apuesta .facts{margin:0}.apuesta .facts small{white-space:normal;line-height:1.25}.apuesta .facts div{padding:9px 10px}
 .foto-n{text-align:center;margin-top:-4px}.foto-n:empty{display:none}
 .facts.cuatro b{white-space:nowrap}@media(max-width:380px){.facts.cuatro div{padding:8px 3px}.facts.cuatro b{font-size:14.5px}}
+.ck-g.dos{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sn-buy{flex:1;min-width:0;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 14px;font-size:14.5px;font-weight:600;white-space:nowrap}button.sn-buy{background:rgba(18,21,23,.62);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}.sn-buy .ic{color:var(--ac);flex:none}
+.sn-bot>.sn-st{justify-self:center;height:auto;min-height:36px;max-width:calc(100% - 32px);padding:8px 16px;border-radius:18px;white-space:normal;text-wrap:balance;line-height:1.3;transition:opacity .16s cubic-bezier(.23,1,.32,1)}@starting-style{.sn-bot>.sn-st{opacity:0}}.sn-bot>.sn-st:empty{display:none}
+.clave:not(:focus){-webkit-text-security:disc}
