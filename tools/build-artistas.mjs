@@ -1,0 +1,59 @@
+// Quién ilustra cada carta: docs/data/artistas.json. Pokémon sale de TCGdex (y lo que le falta, de pokemon-tcg-data); One Piece, de Limitless.
+// Uso: node tools/build-artistas.mjs [--op carpeta con páginas de Limitless ya guardadas]
+// Limitless solo se consulta si hay cartas nuevas sin mirar, y como mucho una vez por semana: 6 páginas, una por color. Lo leído queda en tools/artistas-op.json.
+import fs from 'fs'; import os from 'os'; import path from 'path'; import { execFileSync } from 'child_process'; import { BYTES } from '../docs/js/art.js';
+const D = new URL('../docs/data/', import.meta.url), J = f => JSON.parse(fs.readFileSync(new URL(f, D), 'utf8')), T = new URL('artistas-op.json', import.meta.url), WEEK = 6048e5, DROP = process.argv.indexOf('--op') > 0 ? process.argv[process.argv.indexOf('--op') + 1] : '';
+const norm = n => String(n).toUpperCase().replace(/^0+(?=\d)/, ''), say = [];
+const tar = async (repo, dirs) => { const r = await fetch(`https://codeload.github.com/${repo}/tar.gz/HEAD`, { signal: AbortSignal.timeout(180e3) }); if (!r.ok) throw Error(`${repo}: HTTP ${r.status}`); const to = fs.mkdtempSync(path.join(os.tmpdir(), 'artistas-')), f = path.join(to, 'x.tgz'); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); execFileSync('tar', ['xzf', f, '-C', to, '--strip-components=1', '--no-same-owner', '--wildcards', ...dirs.map(d => '*/' + d)]); fs.unlinkSync(f); return to; };
+const walk = (d, out = []) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) e.isDirectory() ? walk(path.join(d, e.name), out) : e.isFile() && out.push(path.join(d, e.name)); return out; };
+
+/* ---------- 1. Pokémon ---------- */
+/** Las fichas de TCGdex son código, pero aquí solo se leen como texto. meta = Pokémon, vida y tipo: con eso se empareja una japonesa antigua con su inglesa. */
+const dex = await tar('tcgdex/cards-database', ['data/*', 'data-asia/*']), west = new Map(), east = new Map();
+for (const [dir, m] of [['data', west], ['data-asia', east]]) {
+  const ids = new Map(); for (const f of walk(path.join(dex, dir))) { if (!f.endsWith('.ts')) continue; const set = path.dirname(f) + '.ts'; if (!fs.existsSync(set)) continue; if (!ids.has(set)) ids.set(set, fs.readFileSync(set, 'utf8').match(/\bid:\s*['"]([^'"]+)/)?.[1] || ''); const id = ids.get(set); if (!id) continue;
+    const t = fs.readFileSync(f, 'utf8'), a = t.match(/\billustrator:\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')/), x = t.match(/dexId:\s*\[([^\]]*)\]/)?.[1].replace(/[\s,]+/g, ' ').trim(); m.set(`${id}|${norm(path.basename(f, '.ts'))}`, { a: ((a?.[1] ?? a?.[2]) || '').replace(/\\(.)/g, '$1').trim(), x: x ? `${x}/${t.match(/\bhp:\s*(\d+)/)?.[1]}/${t.match(/types:\s*\[\s*["'](\w+)/)?.[1]}` : '' }); }
+}
+fs.rmSync(dex, { recursive: true, force: true }); if (west.size < 15e3) throw Error('TCGdex ha llegado incompleto: ' + west.size);
+const ptcg = await tar('PokemonTCG/pokemon-tcg-data', ['cards/en/*']).catch(e => (say.push('sin pokemon-tcg-data: ' + e.message), '')), extra = new Map();
+if (ptcg) { for (const f of walk(ptcg)) if (f.endsWith('.json')) for (const c of JSON.parse(fs.readFileSync(f, 'utf8'))) if (c.artist) extra.set(`${path.basename(f, '.json')}|${norm(c.number)}`, c.artist); fs.rmSync(ptcg, { recursive: true, force: true }); }
+/** Colecciones japonesas antiguas sin artista en TCGdex y la occidental que lleva las mismas cartas. Probado donde sí se sabe la respuesta: acierta 485 de 487. */
+const OLD = { neo1: ['neo1'], neo2: ['neo2'], neo3: ['neo3'], neo4: ['neo4'], E1: ['ecard1'], E2: ['ecard2'], E3: ['ecard2', 'ecard3'], E4: ['ecard3'], E5: ['ecard3'], PCG1: ['ex6'], PCG2: ['ex8'], PCG3: ['ex7'], PCG4: ['ex10'], PCG5: ['ex12'], PCG6: ['ex11'], PCG7: ['ex13'], PCG8: ['ex14'], PCG9: ['ex15'] }, likes = {};
+for (const [js, ws] of Object.entries(OLD)) { const m = likes[js] = new Map(); for (const [k, c] of west) if (c.x && c.a && ws.includes(k.split('|')[0])) (m.get(c.x) || m.set(c.x, new Set()).get(c.x)).add(c.a); }
+const news = J('nuevas.json'), art = J('art-ja.json'), of = l => { const m = new Map(J(`index-${l}.json`).sets.map(s => [s.id, s])); for (const s of news.sets?.[l] || []) m.set(s.id, s); return [...m.values()]; }, got = new Map(), count = { w: [0, 0], ja: [0, 0], op: [0, 0, 0] };
+for (const s of new Map([...of('es'), ...of('en')].map(s => [s.id, s])).values()) for (const c of s.c) { const k = `${s.id}|${norm(c[0])}`, a = west.get(k)?.a || extra.get(k); count.w[1]++; if (a) { got.set('w|' + k, a); count.w[0]++; } }
+for (const s of of('ja')) for (const c of s.c) { const k = `${s.id}|${norm(c[0])}`, e = east.get(k), tw = (art[s.id]?.[c[0]] || news.twin?.[s.id]?.[c[0]] || '').split('/'), l = e?.x && likes[s.id]?.get(e.x), a = e?.a || tw[2] && got.get(`w|${tw[1]}|${norm(tw[2])}`) || (l?.size === 1 ? [...l][0] : ''); count.ja[1]++; if (a) { got.set('ja|' + k, a); count.ja[0]++; } }
+
+/* ---------- 2. One Piece ---------- */
+const op = J('op.json'), known = fs.existsSync(T) ? JSON.parse(fs.readFileSync(T, 'utf8')) : { at: '', seen: [], a: {}, mano: {} }, unhtml = s => s.replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&').trim();
+/** Cada carta de la página lleva su foto, su «Illustrated by» y el producto exacto de TCGplayer, que es la clave de la app. Sin artista = la carta no lo acredita. */
+const read = h => { let n = 0; for (const b of h.split('<div class="card-page-main">').slice(1)) { const row = b.match(/<tr class="current">([\s\S]*?)<\/tr>/)?.[1] || '', id = row.match(/product%2F(\d+)/)?.[1]; if (!id) continue; known.a[id] = unhtml(b.match(/Illustrated by\s*(?:<a[^>]*>)?\s*([^<]+?)\s*</)?.[1] || ''); n++; } return n; };
+const ids = op.sets.flatMap(s => s.c.filter(c => String(c[0])[0] !== 'c' && c[1] !== 'DON!!').map(c => String(c[0]))), fresh = ids.filter(i => !(i in known.a) && !known.seen.includes(i));
+if (DROP) { let n = 0; for (const f of fs.readdirSync(DROP)) n += read(fs.readFileSync(path.join(DROP, f), 'utf8')); say.push(`Limitless, de disco: ${n}`); known.at = new Date().toISOString().slice(0, 10); known.seen = ids.filter(i => !(i in known.a)); }
+else if (fresh.length && !(Date.now() - Date.parse(known.at) < WEEK)) try {
+  let n = 0; for (const c of ['red', 'green', 'blue', 'purple', 'black', 'yellow']) { const r = await fetch(`https://onepiece.limitlesstcg.com/cards?q=color%3A${c}&display=full&show=all&unique=prints`, { signal: AbortSignal.timeout(90e3) }); if (!r.ok) throw Error('HTTP ' + r.status); n += read(await r.text()); await new Promise(ok => setTimeout(ok, 3000)); }
+  if (n < 3000) throw Error('solo ' + n + ' cartas'); known.at = new Date().toISOString().slice(0, 10); known.seen = ids.filter(i => !(i in known.a)); say.push(`Limitless: ${n} cartas, ${fresh.length} nuevas en el catálogo`);
+} catch (e) { say.push('Limitless no contesta (se queda lo que había): ' + e.message); }
+/** Las que Limitless no lista (sellos de presentación, reimpresiones, ganadores) heredan el artista de la carta con el mismo número y el mismo dibujo. Medido con las que sí se saben: por encima de .74 acierta el 99 %. */
+const F = new Map(), oa = J('op-art.json'), bin = fs.readFileSync(new URL('op-art-0.bin', D)); { let i = 0; for (const [, , l] of oa.sets) for (const n of l) { const x = bin.subarray(i * BYTES, ++i * BYTES), v = new Float32Array(BYTES * 2); let q = 0; for (let k = 0; k < BYTES; k++) { v[2 * k] = (x[k] >> 4) - 8; v[2 * k + 1] = (x[k] & 15) - 8; } for (const a of v) q += a * a; q = Math.sqrt(q) || 1; for (let k = 0; k < v.length; k++) v[k] /= q; F.set(String(n), v); } }
+const dot = (a, b) => { let s = 0; for (let k = 0; k < a.length; k++) s += a[k] * b[k]; return s; }, byNum = new Map(), who = new Map(); for (const s of op.sets) for (const c of s.c) if (c[1] !== 'DON!!') (byNum.get(c[1]) || byNum.set(c[1], []).get(c[1])).push(c);
+for (const l of byNum.values()) {
+  const en = l.filter(c => String(c[0])[0] !== 'c'), sure = en.filter(c => String(c[0]) in known.a); for (const c of en) { const id = String(c[0]); if (id in known.a) { who.set(id, known.a[id]); continue; } const v = F.get(id); if (!v) continue; const b = sure.map(x => [F.has(String(x[0])) ? dot(v, F.get(String(x[0]))) : 0, String(x[0])]).sort((a, b) => b[0] - a[0])[0]; if (b?.[0] > .74) who.set(id, known.a[b[1]]); }
+  const base = sure.find(c => !c[3]); if (base) for (const c of en) if (!who.has(String(c[0])) && /^Presentación$|^(Luffy|Nami|Zoro|Ace) Deck$|^Beginners Deck Party/.test(c[3])) who.set(String(c[0]), known.a[base[0]]);   // la carta normal con un sello: mismo dibujo
+  for (const c of l) if (String(c[0])[0] === 'c') { const t = (c[9] || []).map(i => who.get(String(i))).filter(x => x != null); if (t.length && new Set(t).size === 1) who.set(c[0], t[0]); }
+}
+for (const [id, a] of Object.entries(known.mano)) if (!id.startsWith('_')) who.set(id, a);   // leídas a mano en el borde de la carta
+for (const s of op.sets) for (const c of s.c) { if (c[1] === 'DON!!') continue; const a = who.get(String(c[0])); count.op[2]++; if (a == null) continue; count.op[a ? 0 : 1]++; got.set('op|' + c[0], a); }
+
+/* ---------- 3. un nombre por artista ---------- */
+/** Erratas y créditos dobles que no se juntan solos. */
+const ALIAS = JSON.parse(fs.readFileSync(new URL('artistas-alias.json', import.meta.url), 'utf8')), flat = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), key = s => flat(s).split(' ').sort().join(' ');
+const spell = new Map(); for (const [k, a] of got) { const n = a in ALIAS ? ALIAS[a] : a; if (n === null) { got.delete(k); continue; } got.set(k, n); if (n) { const m = spell.get(key(n)) || spell.set(key(n), new Map()).get(key(n)); m.set(n, (m.get(n) || 0) + 1); } }
+const best = new Map([...spell].map(([k, m]) => [k, [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0]])), A = new Map();
+for (const [k, a] of got) { const n = a ? best.get(key(a)) : '', [ed, s, c] = k.split('|'), g = ed === 'op' ? 'op' : `${ed}|${s}`, o = A.get(n) || A.set(n, {}).get(n); (o[g] ??= []).push(ed === 'op' ? s : c); }
+const out = { v: 1, a: [...A].sort((a, b) => a[0].localeCompare(b[0], 'en')).map(([n, o]) => [n, Object.fromEntries(Object.entries(o).sort((a, b) => a[0].localeCompare(b[0])).map(([g, l]) => [g, l.sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).join(' ')]))]) };
+const had = fs.existsSync(new URL('artistas.json', D)) ? J('artistas.json') : null, sum = d => d.a.reduce((n, [a, o]) => n + (a ? Object.values(o).join(' ').split(' ').length : 0), 0); if (had && sum(out) < sum(had) * .97) throw Error(`Solo ${sum(out)} cartas con artista y había ${sum(had)}`);
+fs.writeFileSync(new URL('artistas.json', D), JSON.stringify(out)); fs.writeFileSync(T, JSON.stringify(known));
+console.log(`Artistas: ${out.a.length - 1} · Pokémon ${count.w.join('/')}, japonesas ${count.ja.join('/')} · One Piece ${count.op[0]} con artista, ${count.op[1]} que no lo acreditan, de ${count.op[2]}${say.length ? '\n' + say.join('\n') : ''}`);
+if (process.argv.includes('--ver')) { const N = out.a.map(x => [x[0], sum({ a: [x] })]).filter(x => x[0]), lev = (a, b) => { let p = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); p = q; } return p[b.length]; };
+  for (const [k, m] of spell) if (m.size > 1) console.log('junta', [...m].map(x => x.join('×')).join(' = ')); for (const [a, n] of N) for (const [b, m] of N) if (a !== b && (n < m || n === m && a < b)) { const d = lev(key(a), key(b)); if (d <= 2 && key(a).length > 5 || key(b).startsWith(key(a) + ' ') || key(a).startsWith(key(b) + ' ')) console.log('¿?', a, n, '~', b, m); } console.log(N.filter(x => /[^\w .\-']/.test(x[0]) || !/[a-z]/i.test(x[0])).map(x => x.join('×')).join(' | ')); }

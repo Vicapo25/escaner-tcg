@@ -13,11 +13,11 @@ const LIM = (f, l = 'JP') => { const u = `https://limitlesstcg.nyc3.cdn.digitalo
 /** Foto japonesa de una One Piece (docs/data/op-fotos.json). Si no hay la suya, la más parecida y foto dice cuál es, para que nadie la confunda. */
 function fotoJa(id, c) { const f = fotos[id], en = id[0] === 'c' ? c[7] : id, alt = en ? enPic(en) : { img: '', big: '' }, INGLESA = 'Foto de la edición inglesa: de la japonesa no hay ninguna que pueda enseñar.'; if (!f) return { ...alt, foto: id[0] === 'c' ? 'Foto orientativa: puede ser otra versión con el mismo número.' : INGLESA }; if (f[0] === '!') return { img: '', big: '', foto: 'No tengo foto de esta versión. No es la misma carta que las otras con su número.' }; if (f[0] === '=') return { ...enPic(f.slice(1)), foto: INGLESA }; const F = f.replace('~', ''), r = F.startsWith('http') ? { img: F + '1600.jpg', big: F + '1600.jpg' } : LIM(F); return { ...r, alt: alt.img, foto: f[0] === '~' ? 'Foto orientativa: es otra versión con el mismo número.' : '' }; }
 /** Promos japonesas de One Piece: «op|c» y su producto de Cardmarket. Solo existen en japonés. */
-export const onlyJa = key => key.startsWith('ja|') || key.startsWith('op|c'); let twinJa = new Map(), artBy = new Map();
+export const onlyJa = key => key.startsWith('ja|') || key.startsWith('op|c'); let twinJa = new Map(), artBy = new Map(), arts = [], artOf = null;
 
 export async function loadCatalog() {
   const J = u => fetch(u).then(r => { if (!r.ok) throw Error(u); return r.json(); });
-  const [, , , o, q, saved, ft] = await Promise.all([loadIndex('en'), loadIndex('es'), loadIndex('ja'), J('data/op.json'), J('data/op-precios.json').catch(() => null), kvGet('precios'), J('data/op-fotos.json').catch(() => null)]);
+  const [, , , o, q, saved, ft, ar] = await Promise.all([loadIndex('en'), loadIndex('es'), loadIndex('ja'), J('data/op.json'), J('data/op-precios.json').catch(() => null), kvGet('precios'), J('data/op-fotos.json').catch(() => null), J('data/artistas.json').catch(() => null)]); arts = ar?.a || []; artOf = null;
   op = o; fotos = ft || {}; if (q) opP = q; P = saved || {}; opBy = new Map(); for (const s of op.sets) for (const c of s.c) opBy.set(String(c[0]), [s, c]); twinJa = new Map(); for (const [id, [, c]] of opBy) if (id[0] === 'c') (twinJa.get(c[1]) || twinJa.set(c[1], []).get(c[1])).push('op|' + id);
   artBy = new Map(); for (const [id, f] of Object.entries(fotos)) if (id !== '_n' && id[0] !== 'c' && !/^[~=!]/.test(f)) (artBy.get(f) || artBy.set(f, []).get(f)).push('op|' + id);
   opP.usd ||= usdRate(); list = null;
@@ -38,6 +38,8 @@ export const ownPhoto = key => { const f = fotos[key.slice(3)]; return !!f && !/
 export const enOf = key => { const c = key.startsWith('op|c') && opBy.get(key.slice(3))?.[1]; return c && c[7] && (!c[9] || c[9].length) ? 'op|' + c[7] : ''; };
 /** ¿Llevan el mismo dibujo una promo japonesa y una inglesa? null si de la promo no se sabe cuál lleva. */
 const drawn = (j, id) => { const l = opBy.get(j.slice(3))?.[1][9]; return l ? l.includes(+id) : null; };
+/** La inglesa con el mismo dibujo que una promo japonesa, solo si es seguro. */
+export const sameEn = key => { const c = key.startsWith('op|c') && opBy.get(key.slice(3))?.[1], l = c && c[9]; return l?.length ? 'op|' + (l.includes(+c[7]) ? c[7] : l[0]) : ''; };
 /** Las otras inglesas con el mismo dibujo (reimpresiones): comparten la misma foto japonesa. */
 export const sameArt = key => { const f = key.startsWith('op|') && fotos[key.slice(3)]; if (!f || /^[~=!]/.test(f)) return []; const n = card(key)?.num; return (artBy.get(f) || []).filter(k => k !== key && card(k)?.num === n); };
 /** Lo que la cámara sabe revisar: Pokémon por las dos caras y One Piece por el dorso azul (el de líderes y DON!! es otro). */
@@ -50,6 +52,22 @@ export const jaOf = (key, sure) => key.startsWith('op|') && key[3] !== 'c' ? (tw
 export const cardOf = it => card(it.key, it.lang) || { ...it.snap, key: it.key, g: gameOf(it.key), tint: '#2b2e36', v: it.snap?.v || '' };
 export const snap = c => ({ name: c.name, setName: c.setName, set: c.set, num: c.num, label: c.label, img: c.img, big: c.big, v: c.v, code: c.code });
 
+/* ---------- artistas ---------- */
+/** docs/data/artistas.json: [nombre, { 'w|set': 'números', 'ja|set': …, op: 'productos' }]. El nombre vacío son las que no acreditan a nadie. */
+const each = (o, f) => { for (const [g, l] of Object.entries(o)) for (const n of l.split(' ')) f(`${g}|${n}`); };
+const whoMap = () => { if (!artOf) { artOf = new Map(); arts.forEach(([, o], i) => each(o, k => artOf.set(k, i))); } return artOf; };
+/** Quién ilustra una carta: su nombre, '' si la carta no lo dice o undefined si no consta. */
+export const artistOf = key => arts[whoMap().get(key)]?.[0];
+export const hasArtist = name => arts.some(a => a[0] === name);
+/** Todas las cartas de un artista en los dos juegos, de la más nueva a la más antigua. */
+export function byArtist(name) { const o = arts.find(a => a[0] === name)?.[1], l = []; if (o) each(o, k => { const c = card(k); if (c) l.push([c.date || c.ref?.date || '', k]); }); return l.sort((a, b) => b[0].localeCompare(a[0]) || a[1].localeCompare(b[1], 'es', { numeric: true })).map(x => x[1]); }
+/** Artistas que responden a lo escrito, por cualquier palabra de su nombre: [[nombre, cuántas cartas]]. */
+export function artists(q, max = 3) {
+  const w = plain(q), W = w.split(' ').filter(Boolean); if (w.length < 3) return []; const out = [];
+  for (const [n, o] of arts) { const p = plain(n), h = ' ' + p; if (!n || !W.every(t => h.includes(' ' + t))) continue; let c = 0; for (const l of Object.values(o)) c += l.split(' ').length; out.push([(p === w ? 4 : (h + ' ').includes(' ' + w + ' ') ? 2 : 0) + Math.min(1, c / 400), n, c]); }
+  return out.sort((a, b) => b[0] - a[0]).slice(0, max).map(x => x.slice(1));
+}
+
 /* ---------- sets y búsqueda ---------- */
 export function sets(g) { if (g === 'op') return op.sets.map(s => ({ g, ed: 'op', id: s.id, name: s.n, code: s.id, date: s.d, n: s.c.length })); const es = new Map(getIndex('es').sets.map(s => [s.id, s])); return ['en', 'ja'].flatMap(l => getIndex(l).sets.map(s => ({ g: 'pk', ed: l === 'ja' ? 'ja' : 'w', id: s.id, name: l === 'en' && es.get(s.id)?.n || s.n, alt: s.n, code: s.a || s.id, date: s.d, n: s.c.length, logo: l === 'en' ? es.get(s.id)?.i || s.i || '' : '' }))).sort((a, b) => b.date.localeCompare(a.date)); }
 export const setInfo = (ed, id) => sets(ed === 'op' ? 'op' : 'pk').find(s => s.ed === ed && s.id === id);
@@ -60,12 +78,13 @@ function build() {
   for (const s of getIndex('en').sets) { const E = es.get(s.id); for (const c of s.c) { const n = normNum(c[0]), e = E?.m.get(n)?.[1]; const nm = plain(c[1]), ne = e ? plain(e) : ''; list.push({ k: `w|${s.id}|${n}`, a: nm, b: ne !== nm ? ne : '', n: n.toLowerCase(), h: ` ${nm} ${ne} ${plain(s.n)} ${E ? plain(E.n) : ''} ${s.a.toLowerCase()} ${s.id} `, d: s.d, g: 'pk', o: !s.i || c[2] === 0 ? 1 : 0 }); for (const j of jaTwins(s.id, c[0])) twin.set(`ja|${j.set}|${normNum(j.num)}`, nm + ' ' + ne); } }
   for (const s of getIndex('ja').sets) for (const c of s.c) { const n = normNum(c[0]), k = `ja|${s.id}|${n}`, t = twin.get(k) || '', nm = plain(c[1]); list.push({ k, a: nm, b: t.split(' ')[0] || '', n: n.toLowerCase(), h: ` ${nm} ${t} ${plain(s.n)} ${s.id.toLowerCase()} japones `, d: s.d, g: 'pk', j: 1, o: !s.i || c[2] === 0 ? 1 : 0 }); }
   for (const s of op.sets) for (const c of s.c) { const nm = plain(c[2]); list.push({ k: 'op|' + c[0], a: nm, b: '', n: plain(c[1]).replace(' ', ''), h: ` ${nm} ${plain(c[1])} ${plain(c[1]).replace(' ', '')} ${plain(c[3])} ${plain(fotos._n?.[c[0]] || '')} ${plain(s.n)} ${s.id.toLowerCase()} one piece ${c.length > 6 ? 'japones japonesa promo ' : ''}`, d: s.d, g: 'op', v: c[3] ? 1 : 0 }); }
+  const P2 = arts.map(a => a[0] ? ` ${plain(a[0])} ` : ''), W = whoMap(); for (const x of list) x.i = P2[W.get(x.k)] || '';
 }
 export const warm = () => { if (!list) build(); };
-/** Todas las palabras tienen que estar; los números valen por el de la carta («charizard 199», «199/165», «op05 119»). */
-export function search(q, g, max = 120) {
+/** Todas las palabras tienen que estar; los números valen por el de la carta («charizard 199», «199/165», «op05 119»). También vale el artista, solo o con lo demás («egawa zoro»); art = false lo deja fuera. */
+export function search(q, g, max = 120, art = true) {
   warm(); const frac = q.match(/(\d+)\s*\/\s*(\d+)/), w = plain(q.replace(/(\d+)\s*\/\s*\d+/, '$1')).split(' ').filter(Boolean); if (!w.length) return []; const full = w.join(' '), code = full.replace(/ /g, ''), out = [];
-  for (const x of list) { if (g && x.g !== g) continue; let s = 0, ok = true; for (const t of w) { const num = /^\d+$/.test(t) && x.n === t.replace(/^0+(?=\d)/, ''); if (num) s += 5; else if (x.h.includes(' ' + t)) s += x.a.startsWith(t) || x.b.startsWith(t) ? 3 : 1; else if (t.length > 3 && x.h.includes(t)) s += .2; else { ok = false; break; } } if (!ok && x.g === 'op' && code.length > 4 && x.n.startsWith(code)) { ok = true; s = 9; } if (!ok) continue; if (x.a === full || x.b === full) s += 6; if (x.j) s -= 1.5; if (x.v) s -= .4; if (x.o) s -= 2.5; if (frac) { const c = card(x.k); if (c?.ref && String(c.ref.official) === String(+frac[2])) s += 8; } out.push([s, x]); }
+  for (const x of list) { if (g && x.g !== g) continue; let s = 0, ok = true; for (const t of w) { const num = /^\d+$/.test(t) && x.n === t.replace(/^0+(?=\d)/, ''); if (num) s += 5; else if (x.h.includes(' ' + t)) s += x.a.startsWith(t) || x.b.startsWith(t) ? 3 : 1; else if (art && t.length > 2 && x.i.includes(' ' + t)) s += .8; else if (t.length > 3 && x.h.includes(t)) s += .2; else { ok = false; break; } } if (!ok && x.g === 'op' && code.length > 4 && x.n.startsWith(code)) { ok = true; s = 9; } if (!ok) continue; if (x.a === full || x.b === full) s += 6; if (x.j) s -= 1.5; if (x.v) s -= .4; if (x.o) s -= 2.5; if (frac) { const c = card(x.k); if (c?.ref && String(c.ref.official) === String(+frac[2])) s += 8; } out.push([s, x]); }
   return out.sort((a, b) => b[0] - a[0] || b[1].d.localeCompare(a[1].d)).slice(0, max).map(x => x[1].k);
 }
 /** Todas las cartas de un personaje, de la más antigua a la más nueva. */
