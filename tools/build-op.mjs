@@ -70,14 +70,14 @@ const lim = R('op.json')?.lim || {}, catalog = () => W('op.json', JSON.stringify
 const old = R('op-art.json'), prints = new Map(); if (old) { const b = fs.readFileSync(new URL('op-art-0.bin', D)); let i = 0; for (const [, , l] of old.sets) for (const n of l) prints.set(n, b.subarray(i * BYTES, ++i * BYTES)); }
 // la japonesa comparte dibujo con la inglesa: el escáner la reconoce por ella y luego ofrece las dos
 const FJ = R('op-fotos.json') || {}, own = f => f && !/^[~=]/.test(f), url = id => id[0] !== 'c' ? `https://tcgplayer-cdn.tcgplayer.com/product/${id}_200w.jpg` : FJ[id].startsWith('http') ? FJ[id] + '240.jpg' : `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/${FJ[id]}_JP.webp`;
-/* Cuando TCGplayer no tiene la foto contesta con un cartel apaisado, «Image Coming Soon»: no es la carta, y con esa huella cualquier cosa clara (un portátil) pasaba por ella.
+/* Cuando TCGplayer no tiene la foto contesta con un error o con un cartel apaisado, «Image Coming Soon». El cartel no es la carta, y con esa huella cualquier cosa clara (un portátil) pasaba por ella.
    Esas cartas quedan en op.json, `lim`: { id: ruta de su foto en Limitless }, «~ruta» si puede ser de otra versión o «» si no hay. Cada día se mira si ya tienen la suya. */
 { const same = new Map(); for (const [id, p] of prints) { const k = p.toString('latin1'); (same.get(k) || same.set(k, []).get(k)).push(id); } for (const l of same.values()) if (l.length > 3) l.forEach(id => prints.delete(id)); }
 const LIMEN = f => `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/${f}_EN.webp`, card = new Map(sets.flatMap(s => s.c.map(c => [String(c.id), [s, c]]))), sign = async b => { const m = await sharp(b).metadata(); return m.width > m.height; };
 await pool(Object.keys(lim), 6, async id => { if (!card.has(id)) return delete lim[id]; const b = await get(url(id), 'arrayBuffer').catch(() => null); if (b && !await sign(Buffer.from(b)).catch(() => true)) { delete lim[id]; prints.delete(id); } });
 /** La foto con la que se hace la huella; null si no hay ninguna que sea suya. */
 async function photo(id) {
-  const b = await get(url(id), 'arrayBuffer'), own = b && Buffer.from(b); if (id[0] === 'c' || own && !await sign(own)) return own; if (!own) return null;
+  const b = await get(url(id), 'arrayBuffer'), own = b && Buffer.from(b); if (id[0] === 'c' || own && !await sign(own)) return own;
   const [s, c] = card.get(id), f = `${c.num.split('-')[0]}/${c.num}`, p = await get(LIMEN(f), 'arrayBuffer').catch(() => null), mine = !c.v && !/PR$|RP$/.test(s.id); lim[id] = p ? (mine ? '' : '~') + f : ''; return p && mine ? Buffer.from(p) : null;
 }
 const all = sets.filter(s => !s.ja).flatMap(s => s.c.filter(c => c.num !== 'DON!!').map(c => [s.id, String(c.id)])).concat(sets.filter(s => s.ja).flatMap(s => s.c.filter(c => own(FJ[c.id])).map(c => [s.id, c.id])))   // y las promos japonesas con foto suya, que a veces llevan otro dibujo
