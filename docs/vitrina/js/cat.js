@@ -1,29 +1,34 @@
 // Catálogo único de Pokémon y One Piece, buscador y precios. Claves: w|set|num (Pokémon occidental), ja|set|num (Pokémon japonés), op|producto (One Piece).
 import { loadIndex, getIndex, byId, fetchPrice, normNum, numLabel, jaTwins, usdRate } from '../../js/data.js';
-import { kvGet, kvSet, items, emit } from './store.js'; import { gradeWorth, refreshGraded } from './grad.js';
+import { kvGet, kvSet, items, emit, extra } from './store.js'; import { gradeWorth, refreshGraded } from './grad.js';
 export const LANGS = { es: 'Español', en: 'Inglés', ja: 'Japonés', fr: 'Francés', de: 'Alemán', it: 'Italiano', pt: 'Portugués', ko: 'Coreano', zh: 'Chino' };
 export const COND = { M: 'Perfecta', NM: 'Casi nueva', EX: 'Excelente', GD: 'Buena', LP: 'Algo jugada', PL: 'Jugada', PO: 'Muy gastada' };
 export const GAME = { pk: 'Pokémon', op: 'One Piece' };
 export const plain = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’´`.]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const tint = { Red: '#a3262b', Green: '#1f7a4d', Blue: '#22609e', Purple: '#6a3d92', Black: '#3b3d45', Yellow: '#a88416' };
 let op = null, opP = { e: {}, j: {}, u: {}, usd: 0 }, opBy = new Map(), P = {}, saveT = 0;
-const TCG = id => 'https://tcgplayer-cdn.tcgplayer.com/product/' + id;
+const TCG = id => 'https://tcgplayer-cdn.tcgplayer.com/product/' + id, OFI = f => `https://www.onepiece-cardgame.com/images/cardlist/card/${f}.png`;
+/** Promos japonesas de One Piece: «op|c» y su producto de Cardmarket. Solo existen en japonés. */
+export const onlyJa = key => key.startsWith('ja|') || key.startsWith('op|c'); let twinJa = new Map();
 
 export async function loadCatalog() {
   const J = u => fetch(u).then(r => { if (!r.ok) throw Error(u); return r.json(); });
   const [, , , o, q, saved] = await Promise.all([loadIndex('en'), loadIndex('es'), loadIndex('ja'), J('data/op.json'), J('data/op-precios.json').catch(() => null), kvGet('precios')]);
-  op = o; if (q) opP = q; P = saved || {}; opBy = new Map(); for (const s of op.sets) for (const c of s.c) opBy.set(String(c[0]), [s, c]);
+  op = o; if (q) opP = q; P = saved || {}; opBy = new Map(); for (const s of op.sets) for (const c of s.c) opBy.set(String(c[0]), [s, c]); twinJa = new Map(); for (const [id, [, c]] of opBy) if (id[0] === 'c') (twinJa.get(c[1]) || twinJa.set(c[1], []).get(c[1])).push('op|' + id);
   opP.usd ||= usdRate(); list = null;
 }
+export const usd = () => opP.usd || 0;
 export const gameOf = key => key.startsWith('op|') ? 'op' : 'pk';
 export const westKey = (set, num) => `w|${set}|${normNum(num)}`;
 /** Todo lo que hace falta para pintar una carta. lang decide el nombre y la foto cuando existe esa edición. */
 export function card(key, lang) {
   const [ed, a, b] = key.split('|');
-  if (ed === 'op') { const h = opBy.get(a); if (!h) return null; const [s, c] = h; return { key, g: 'op', ed, set: s.id, setName: s.n, code: s.id, num: c[1], label: c[1], name: c[2], v: c[3], r: c[4], tint: tint[c[5]?.split(/[;/ ]/)[0]] || '#2b2e36', img: TCG(a) + '_200w.jpg', big: TCG(a) + '_in_1000x1000.jpg', date: s.d }; }
+  if (ed === 'op') { const h = opBy.get(a); if (!h) return null; const [s, c] = h, t = c[7] ? TCG(c[7]) + '_200w.jpg' : '', T = c[7] ? TCG(c[7]) + '_in_1000x1000.jpg' : '', f = a[0] === 'c' ? { img: c[6] && (!t || /_/.test(c[6])) ? OFI(c[6]) : t, big: c[6] ? OFI(c[6]) : T, alt: t, about: !!c[8], ja: true } : { img: TCG(a) + '_200w.jpg', big: TCG(a) + '_in_1000x1000.jpg' }; return { key, g: 'op', ed, set: s.id, setName: s.n, code: s.id, num: c[1], label: c[1], name: c[2], v: c[3], r: c[4], color: c[5], tint: tint[c[5]?.split(/[;/ ]/)[0]] || '#2b2e36', ...f, date: s.d }; }
   const r = ed === 'ja' ? byId('ja', a, b) : lang === 'es' ? byId('es', a, b) : byId('en', a, b) || byId('es', a, b); if (!r) return null;
   const pic = r.img || (ed === 'w' && (byId('en', a, b)?.img || byId('es', a, b)?.img)) || r.ref; return { key, g: 'pk', ed, set: r.set, setName: r.setName, code: r.code || r.set, num: r.num, label: numLabel(r), name: r.name, v: '', r: '', tint: '#2b2e36', img: pic ? pic + '/low.webp' : '', big: pic ? pic + '/high.webp' : '', borrowed: !r.img && !!pic, ref: r };
 }
+/** Las tiradas japonesas de una carta de One Piece catalogada en inglés. */
+export const jaOf = key => key.startsWith('op|') && key[3] !== 'c' ? twinJa.get(card(key)?.num) || [] : [];
 /** Ficha de una carta tuya: del catálogo o, si algún día faltara, de lo que se guardó con ella. */
 export const cardOf = it => card(it.key, it.lang) || { ...it.snap, key: it.key, g: gameOf(it.key), tint: '#2b2e36', v: it.snap?.v || '' };
 export const snap = c => ({ name: c.name, setName: c.setName, set: c.set, num: c.num, label: c.label, img: c.img, big: c.big, v: c.v, code: c.code });
@@ -37,7 +42,7 @@ function build() {
   list = []; const es = new Map(getIndex('es').sets.map(s => [s.id, s])), twin = new Map();
   for (const s of getIndex('en').sets) { const E = es.get(s.id); for (const c of s.c) { const n = normNum(c[0]), e = E?.m.get(n)?.[1]; const nm = plain(c[1]), ne = e ? plain(e) : ''; list.push({ k: `w|${s.id}|${n}`, a: nm, b: ne !== nm ? ne : '', n: n.toLowerCase(), h: ` ${nm} ${ne} ${plain(s.n)} ${E ? plain(E.n) : ''} ${s.a.toLowerCase()} ${s.id} `, d: s.d, g: 'pk', o: !s.i || c[2] === 0 ? 1 : 0 }); for (const j of jaTwins(s.id, c[0])) twin.set(`ja|${j.set}|${normNum(j.num)}`, nm + ' ' + ne); } }
   for (const s of getIndex('ja').sets) for (const c of s.c) { const n = normNum(c[0]), k = `ja|${s.id}|${n}`, t = twin.get(k) || '', nm = plain(c[1]); list.push({ k, a: nm, b: t.split(' ')[0] || '', n: n.toLowerCase(), h: ` ${nm} ${t} ${plain(s.n)} ${s.id.toLowerCase()} japones `, d: s.d, g: 'pk', j: 1, o: !s.i || c[2] === 0 ? 1 : 0 }); }
-  for (const s of op.sets) for (const c of s.c) { const nm = plain(c[2]); list.push({ k: 'op|' + c[0], a: nm, b: '', n: plain(c[1]).replace(' ', ''), h: ` ${nm} ${plain(c[1])} ${plain(c[1]).replace(' ', '')} ${plain(c[3])} ${plain(s.n)} ${s.id.toLowerCase()} one piece `, d: s.d, g: 'op', v: c[3] ? 1 : 0 }); }
+  for (const s of op.sets) for (const c of s.c) { const nm = plain(c[2]); list.push({ k: 'op|' + c[0], a: nm, b: '', n: plain(c[1]).replace(' ', ''), h: ` ${nm} ${plain(c[1])} ${plain(c[1]).replace(' ', '')} ${plain(c[3])} ${plain(s.n)} ${s.id.toLowerCase()} one piece ${c.length > 6 ? 'japones japonesa promo ' : ''}`, d: s.d, g: 'op', v: c[3] ? 1 : 0 }); }
 }
 export const warm = () => { if (!list) build(); };
 /** Todas las palabras tienen que estar; los números valen por el de la carta («charizard 199», «199/165», «op05 119»). */
@@ -57,7 +62,7 @@ const main = p => { const m = p?.trend || 0, t = p?.tend || m, odd = Math.max(m,
 export const line = (key, label) => { const l = P[key]?.l; return l && (label && l.find(x => x[0] === label) || l.find(x => x[1]) || l[0]); };
 /** Precio que ya se sabe, sin pedir nada: { v, low, a1, a7, a30, tend, odd, src, label } o null si no hay; undefined si aún no se ha mirado. */
 export function price(key, lang, label) {
-  if (key.startsWith('op|')) { const id = key.slice(3), r = jp(lang) ? opP.j[id] : opP.e[id]; if (r) return { v: r[0], low: r[1], a7: r[2], a30: r[3], a1: r[5] || 0, tend: r[6] || r[0], odd: !!r[6], src: (r[6] ? 'Media de ventas' : 'Tendencia') + ' de Cardmarket' + (jp(lang) ? ' · edición japonesa' : ''), at: opP.at, id: r[4] }; const u = opP.u[id]; if (jp(lang)) return null; return u && opP.usd ? { v: Math.round(u * opP.usd * 100) / 100, src: 'TCGplayer, pasado a euros', at: opP.at, usd: u } : null; }
+  if (key.startsWith('op|')) { const id = key.slice(3); if (id[0] === 'c') lang = 'ja'; const r = jp(lang) ? opP.j[id] : opP.e[id]; if (r) return { v: r[0], low: r[1], a7: r[2], a30: r[3], a1: r[5] || 0, tend: r[6] || r[0], odd: !!r[6], src: (r[6] ? 'Media de ventas' : 'Tendencia') + ' de Cardmarket' + (jp(lang) ? ' · edición japonesa' : ''), at: opP.at, id: r[4] }; const u = opP.u[id]; if (jp(lang)) return null; return u && opP.usd ? { v: Math.round(u * opP.usd * 100) / 100, src: 'TCGplayer, pasado a euros', at: opP.at, usd: u } : null; }
   const x = line(key, label); if (!P[key]) return undefined; return x?.[1] || x?.[2] ? { v: x[1] || x[2], low: x[2], a7: x[3], a30: x[4], a1: x[7] || 0, tend: x[6] || x[1], odd: !!x[8], label: x[0], src: !x[1] ? 'Desde, en Cardmarket' : x[8] ? 'Media de ventas de Cardmarket' : 'Tendencia de Cardmarket', at: P[key].at, id: x[5] } : null;
 }
 export const variants = key => key.startsWith('op|') ? [] : (P[key]?.l || []).map(x => x[0]);
@@ -77,7 +82,7 @@ export const worth = it => it.manual > 0 ? it.manual : (it.grade ? gradeWorth(it
 export const how = it => it.manual > 0 ? 'mano' : it.grade ? gradeWorth(it) != null ? 'nota' : 'suelta' : 'mercado';
 /** Pone al día todo lo que tienes. onStep(hechas, total). */
 export async function refresh(onStep = () => {}) {
-  const l = [...new Set([...items.values()].map(i => i.key))].filter(k => !k.startsWith('op|') && !fresh(P[k])); let n = 0, bad = 0; onStep(0, l.length); await Promise.all(l.map(k => ask(k, false).then(ok => { if (!ok) bad++; onStep(++n, l.length); }))); if (l.length) emit(); await refreshGraded(); return { n: l.length, bad };
+  const l = [...new Set([...[...items.values()].map(i => i.key), ...Object.keys(extra.alerts).map(k => k.slice(0, k.lastIndexOf('|')))])].filter(k => !k.startsWith('op|') && !fresh(P[k])); let n = 0, bad = 0; onStep(0, l.length); await Promise.all(l.map(k => ask(k, false).then(ok => { if (!ok) bad++; onStep(++n, l.length); }))); if (l.length) emit(); await refreshGraded(); return { n: l.length, bad };
 }
 /** Cartas que tienes de cada clave. */
 export function owned() { const m = new Map(); for (const i of items.values()) m.set(i.key, (m.get(i.key) || 0) + i.qty); return m; }

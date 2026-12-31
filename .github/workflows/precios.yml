@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/precios.yml', 'tools/refresh-prices.mjs', 'tools/refresh-cards.mjs', 'tools/build-op.mjs', 'tools/package-lock.json']
+    paths: ['.github/workflows/precios.yml', 'tools/refresh-prices.mjs', 'tools/refresh-cards.mjs', 'tools/build-op.mjs', 'tools/historial.mjs', 'tools/package-lock.json']
 permissions:
   contents: write
   pages: write
@@ -32,12 +32,20 @@ jobs:
         continue-on-error: true
         shell: bash
         run: node tools/build-op.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      # la tendencia de cada carta, un punto por noche: es el historial que enseña Vitrina
+      - name: Historial
+        id: historial
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: node tools/historial.mjs | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Guardar y publicar
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          F='docs/data/prices.json docs/data/nuevas.json docs/data/op.json docs/data/op-precios.json docs/data/op-art.json docs/data/op-art-0.bin'
-          git diff --quiet -- $F && exit 0
+          F='docs/data/prices.json docs/data/nuevas.json docs/data/op.json docs/data/op-precios.json docs/data/op-art.json docs/data/op-art-0.bin docs/data/hist'
+          git add -- $F
+          git diff --cached --quiet -- $F && exit 0
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Precios y cartas del día' -- $F
@@ -49,3 +57,5 @@ jobs:
         run: echo 'Falló la búsqueda de cartas nuevas (los precios sí están al día)' && exit 1
       - if: steps.onepiece.outcome == 'failure'
         run: echo 'Falló One Piece (los precios de Pokémon sí están al día)' && exit 1
+      - if: steps.historial.outcome == 'failure'
+        run: echo 'Falló el historial (los precios del día sí están)' && exit 1

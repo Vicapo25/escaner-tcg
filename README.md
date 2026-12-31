@@ -27,9 +27,12 @@ Otra app, en `/vitrina/`: la colección propia de Pokémon y One Piece, con lo p
 - One Piece: `tools/build-op.mjs` genera catálogo, precios y huellas; corre a diario en `precios.yml`. Lo que no cuadra entre catálogos se queda sin precio en euros.
 - `docs/vitrina/js/main.js` y `docs/vitrina/app.css` son un rescate para quien tuviera el escáner v33 o anterior, no parte de la app. No borrar.
 - Precio: la «Tendencia» de Cardmarket (`cat.js`, vía TCGdex; One Piece, de `docs/data/op-precios.json`). Si se aparta más de 1,5 veces de la cifra central entre tendencia y medias de 7 y 30 días, se usa esa central y la ficha lo dice. `past.js` (`renew`) pasó el historial de la medida antigua a esta.
+- Historial (`market.js`): Cardmarket no publica el suyo, así que `tools/historial.mjs` apunta cada noche la tendencia en `docs/data/hist/` (empieza el 31-12-2026). El del mercado americano se lee en el móvil de [rarebox-price-history](https://github.com/novaoc/rarebox-price-history) (CC0, precios de TCGplayer); si no responde, la ficha sigue sin esa línea. El mismo archivo pinta tiendas, datos de la carta y avisos.
+- Aperturas (`opens.js`): lo que sale de una ETB, caja o sobre cuenta junto contra lo que costó abrirlo. Una carta suelta de una apertura no tiene ganancia propia.
+- One Piece japonesas: las promos `P-` y las de otras colecciones salen de Cardmarket (claves `op|c<idProduct>`), comprobadas contra los números de la lista oficial japonesa que recoge [punk-records](https://github.com/buhbbl/punk-records). La foto puede ser orientativa cuando hay varias tiradas del mismo dibujo.
 - Gradeadas (`grad.js`): ventas de PokeInvest con la clave gratuita de cada persona (`localStorage.pokeinvest`, la misma que usa el escáner). Se guardan una semana; solo se piden al abrir una carta y para las copias marcadas como gradeadas.
 - «Revisar estado» (`check.js`): usa los analizadores del escáner (`wear`, `center`, `fake`) y la cámara de `cam.js`. Prueba: `node tests/revisar.mjs <frontal> <dorso.png> <l,t,r,b> <clave> <salida.png>`.
-- Pruebas: `node tests/vitrina.mjs basico|inicio|binders|traer|dinero|escaner|muchas`, `tests/convivir.mjs` (las dos apps sin pisarse) y `tests/juegos.mjs` (que el reconocedor no mezcle juegos).
+- Pruebas: `node tests/vitrina.mjs basico|inicio|binders|traer|dinero|mercado|escaner|muchas`, `tests/convivir.mjs` (las dos apps sin pisarse) y `tests/juegos.mjs` (que el reconocedor no mezcle juegos).
 - Al cambiar algo suyo, sube `V` en `docs/vitrina/sw.js`; si es de lo compartido, sube las dos.
 
 Al cambiar algo en `docs/`, sube `V` en `docs/sw.js` para que los móviles reciban la versión nueva.

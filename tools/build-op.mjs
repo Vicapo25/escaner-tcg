@@ -25,7 +25,7 @@ await pool(groups, 5, async g => {
   if (c.length) sets.push({ id: g.abbreviation || String(g.groupId), n: g.name.replace(/^[A-Z]+-?\d*(-[A-Z]+\d+)?:\s*/, ''), d: g.publishedOn.slice(0, 10), c });
 });
 const ids = new Set(); for (const s of sets) { if (ids.has(s.id)) s.id += '-' + s.d; ids.add(s.id); s.c.sort((a, b) => a.num.localeCompare(b.num) || a.usd - b.usd || a.id - b.id); }
-sets.sort((a, b) => b.d.localeCompare(a.d) || a.id.localeCompare(b.id)); const total = sets.reduce((n, s) => n + s.c.length, 0), had = R('op.json')?.sets.reduce((n, s) => n + s.c.length, 0) || 0; if (total < had * .98) throw Error(`Ahora salen ${total} cartas y había ${had}`);
+sets.sort((a, b) => b.d.localeCompare(a.d) || a.id.localeCompare(b.id)); const total = sets.reduce((n, s) => n + s.c.length, 0), had = R('op.json')?.sets.reduce((n, s) => n + (/-JP$/.test(s.id) ? 0 : s.c.length), 0) || 0; if (total < had * .98) throw Error(`Ahora salen ${total} cartas y había ${had}`);
 
 /* ---------- 2. euros ---------- */
 const [prod, guide] = await Promise.all([get(CM + '/productList/products_singles_18.json'), get(CM + '/priceGuide/price_guide_18.json')]), G = new Map(guide.priceGuides.map(g => [g.idProduct, g])), ok = n => n > 0 ? n : null;
@@ -47,12 +47,29 @@ for (const s of sets) {
   if (/ (RE|PRE|ANN)$|^OP-(PR|DD|RP)$/.test(s.id)) continue; const J = [...X.values()].filter(x => !used.has(x.id) && x.by.size >= 9 && [...x.by.keys()].filter(n => by.has(n)).length / x.by.size > .9).sort((a, b) => b.by.size - a.by.size);
   for (const [n, l] of by) { const x = J.find(x => x.by.has(n)); if (!x) continue; const q = pair(new Map([[n, l]]), x), m = x.fit ??= pair(by, x)?.m ?? 0; if (q) for (const [c, id, r] of q.out) if (Math.abs(r - m) < 2.3 || eur(id) < .35) j[c.id] = row(id); }
 }
+/* ---------- 2b. promos japonesas ---------- */
+// TCGplayer solo cataloga la edición inglesa. Las promos japonesas salen de Cardmarket: una ficha por cada versión que allí se vende, con su mismo orden (V.1, V.2…).
+// La lista oficial japonesa (packs 550901 y 550801, tomada de punk-records) dice qué fotos existen: si hay tantas como versiones, van una a una; si no, la foto es orientativa.
+const JA = [[5511, 'P-JP', 'Promos japonesas'], [5510, 'PR-JP', 'Promos japonesas de otras colecciones']], NOTE = { 804768: 'Caja MONSTERS (guía y DVD)', 804825: 'Best Selection Vol. 3' };
+const official = new Map(); for (const k of ['550901', '550801']) { const l = await get(`https://raw.githubusercontent.com/buhbbl/punk-records/main/japanese/data/${k}.json`).catch(e => (console.log('sin lista oficial japonesa:', e.message), [])); for (const c of Array.isArray(l) ? l : Object.values(l)) { const n = c.id.split('_')[0]; (official.get(n) || official.set(n, []).get(n)).push(c.id); } }
+const twins = new Map(); for (const s of sets) for (const c of s.c) if (c.usd && (!twins.has(c.num) || s.id === 'OP-PR' && c.num.startsWith('P-'))) twins.set(c.num, c); const before = R('op.json');
+if (official.size < 200 && before) for (const s of before.sets.filter(s => JA.some(x => x[1] === s.id))) sets.push({ ...s, ja: true, c: s.c.map(c => ({ id: c[0], num: c[1], name: c[2], v: c[3], r: c[4], k: c[5], more: c.slice(6) })) });
+else for (const [ex, id, n] of JA) {
+  const L = prod.products.filter(p => p.idExpansion === ex).sort((a, b) => a.idProduct - b.idProduct), by = new Map(), c = []; for (const p of L) { const m = p.name.match(/^(.*?)\s*\(((?:[A-Z]+\d*|P)-\d{3})\)/); if (m) (by.get(m[2]) || by.set(m[2], []).get(m[2])).push([p.idProduct, m[1].replace(/""/g, '"')]); }
+  for (const [num, l] of by) { const f = (official.get(num) || []).sort((a, b) => a.length - b.length || a.localeCompare(b)), t = twins.get(num); l.forEach(([p, name], i) => { const same = f.length === l.length; c.push({ id: 'c' + p, num, name, v: [NOTE[p], l.length > 1 && `Versión ${i + 1} de ${l.length}`].filter(Boolean).join(' · '), r: 'PR', k: t?.k || '', more: [(same ? f[i] : f[i] || f[0]) || '', t?.id || 0, same || l.length === 1 || NOTE[p] ? 0 : 1] }); }); }
+  if (c.length) sets.push({ id, n, d: L.at(-1).dateAdded.slice(0, 10), ja: true, c: c.sort((a, b) => a.num.localeCompare(b.num) || a.id.localeCompare(b.id)) });
+}
+/** Se venden pocas y la «Tendencia» da bandazos: vale la cifra central de todo lo que publica Cardmarket. */
+for (const s of sets) if (s.ja) for (const c of s.c) { const g = G.get(+String(c.id).slice(1)); if (!g) continue; const l = [g.trend, g.avg, g.avg1, g.avg7, g.avg30].filter(ok); if (!l.length && !ok(g.low)) continue; const m = l.length ? med(l) : g.low, t = ok(g.trend) || m; j[c.id] = [r3(m), r3(ok(g.low)), r3(ok(g.avg7)), r3(ok(g.avg30)), g.idProduct, r3(ok(g.avg1)), ...Math.max(m / t, t / m) > 1.15 && m >= 1 ? [r3(t)] : []]; }
+sets.sort((a, b) => b.d.localeCompare(a.d) || a.id.localeCompare(b.id));
+
 const rate = R('prices.json')?.usd || 0, ne = Object.keys(e).length, prev = R('op-precios.json'); if (prev && ne < Object.keys(prev.e).length * .9) throw Error(`Solo ${ne} precios en euros y había ${Object.keys(prev.e).length}`);
-W('op.json', JSON.stringify({ v: 1, sets: sets.map(s => ({ id: s.id, n: s.n, d: s.d, c: s.c.map(c => [c.id, c.num, c.name, c.v, c.r, c.k]) })) })); W('op-precios.json', JSON.stringify({ at: guide.createdAt, usd: rate, e, j, u }));
+W('op.json', JSON.stringify({ v: 1, sets: sets.map(s => ({ id: s.id, n: s.n, d: s.d, c: s.c.map(c => [c.id, c.num, c.name, c.v, c.r, c.k, ...c.more || []]) })) })); W('op-precios.json', JSON.stringify({ at: guide.createdAt, usd: rate, e, j, u }));
 
 /* ---------- 3. huellas ---------- */
 const old = R('op-art.json'), prints = new Map(); if (old) { const b = fs.readFileSync(new URL('op-art-0.bin', D)); let i = 0; for (const [, , l] of old.sets) for (const n of l) prints.set(n, b.subarray(i * BYTES, ++i * BYTES)); }
-const all = sets.flatMap(s => s.c.filter(c => c.num !== 'DON!!').map(c => [s.id, String(c.id)])), miss = all.filter(x => !prints.has(x[1])); let made = 0;
+// la japonesa comparte dibujo con la inglesa: el escáner la reconoce por ella y luego ofrece las dos
+const all = sets.filter(s => !s.ja).flatMap(s => s.c.filter(c => c.num !== 'DON!!').map(c => [s.id, String(c.id)])), miss = all.filter(x => !prints.has(x[1])); let made = 0;
 await pool(miss, 8, async ([, id]) => { const f = `${local}/${id}.jpg`, b = local && fs.existsSync(f) ? fs.readFileSync(f) : await get(`https://tcgplayer-cdn.tcgplayer.com/product/${id}_200w.jpg`, 'arrayBuffer'); if (!b) return; try { const { data } = await sharp(Buffer.from(b)).ensureAlpha().resize(SW, SH, { fit: 'fill' }).raw().toBuffer({ resolveWithObject: true }); prints.set(id, Buffer.from(pack(vec(integral(data))))); made++; } catch { /* sin foto todavía */ } });
 const bin = [], meta = []; for (const [s, id] of all) { const p = prints.get(id); if (!p) continue; bin.push(p); const l = meta.at(-1); l?.[1] === s ? l[2].push(id) : meta.push(['op', s, [id]]); }
 if (made || !old?.v) { const B = Buffer.concat(bin); W('op-art-0.bin', B); W('op-art.json', JSON.stringify({ v: createHash('sha1').update(B).digest('hex').slice(0, 10), parts: 1, sets: meta })); }   // v va en la dirección del .bin: así el móvil nunca mezcla uno viejo con uno nuevo
