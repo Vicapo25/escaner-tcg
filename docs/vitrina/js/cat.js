@@ -7,14 +7,17 @@ export const GAME = { pk: 'Pokémon', op: 'One Piece' };
 export const plain = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’´`.]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const tint = { Red: '#a3262b', Green: '#1f7a4d', Blue: '#22609e', Purple: '#6a3d92', Black: '#3b3d45', Yellow: '#a88416' };
 let op = null, opP = { e: {}, j: {}, u: {}, usd: 0 }, opBy = new Map(), P = {}, saveT = 0;
-const TCG = id => 'https://tcgplayer-cdn.tcgplayer.com/product/' + id, OFI = f => `https://www.onepiece-cardgame.com/images/cardlist/card/${f}.png`;
+const TCG = id => 'https://tcgplayer-cdn.tcgplayer.com/product/' + id;
+const LIM = f => { const u = `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/${f}_JP.webp`; return { img: u, big: u }; }, enPic = id => ({ img: TCG(id) + '_400w.jpg', big: TCG(id) + '_in_1000x1000.jpg' }); let fotos = {};
+/** Foto japonesa de una One Piece (docs/data/op-fotos.json). Si no hay la suya, la más parecida y foto dice cuál es, para que nadie la confunda. */
+function fotoJa(id, c) { const f = fotos[id], en = id[0] === 'c' ? c[7] : id, alt = en ? enPic(en) : { img: '', big: '' }, INGLESA = 'Foto de la edición inglesa: de la japonesa no hay ninguna que pueda enseñar.'; if (!f) return { ...alt, foto: id[0] === 'c' ? 'Foto orientativa: puede ser otra versión con el mismo número.' : INGLESA }; if (f[0] === '=') return { ...enPic(f.slice(1)), foto: INGLESA }; const r = f.startsWith('http') ? { img: f + '1600.jpg', big: f + '1600.jpg' } : LIM(f.replace('~', '')); return { ...r, alt: alt.img, foto: f[0] === '~' ? 'Foto orientativa: es otra versión con el mismo número.' : '' }; }
 /** Promos japonesas de One Piece: «op|c» y su producto de Cardmarket. Solo existen en japonés. */
 export const onlyJa = key => key.startsWith('ja|') || key.startsWith('op|c'); let twinJa = new Map();
 
 export async function loadCatalog() {
   const J = u => fetch(u).then(r => { if (!r.ok) throw Error(u); return r.json(); });
-  const [, , , o, q, saved] = await Promise.all([loadIndex('en'), loadIndex('es'), loadIndex('ja'), J('data/op.json'), J('data/op-precios.json').catch(() => null), kvGet('precios')]);
-  op = o; if (q) opP = q; P = saved || {}; opBy = new Map(); for (const s of op.sets) for (const c of s.c) opBy.set(String(c[0]), [s, c]); twinJa = new Map(); for (const [id, [, c]] of opBy) if (id[0] === 'c') (twinJa.get(c[1]) || twinJa.set(c[1], []).get(c[1])).push('op|' + id);
+  const [, , , o, q, saved, ft] = await Promise.all([loadIndex('en'), loadIndex('es'), loadIndex('ja'), J('data/op.json'), J('data/op-precios.json').catch(() => null), kvGet('precios'), J('data/op-fotos.json').catch(() => null)]);
+  op = o; fotos = ft || {}; if (q) opP = q; P = saved || {}; opBy = new Map(); for (const s of op.sets) for (const c of s.c) opBy.set(String(c[0]), [s, c]); twinJa = new Map(); for (const [id, [, c]] of opBy) if (id[0] === 'c') (twinJa.get(c[1]) || twinJa.set(c[1], []).get(c[1])).push('op|' + id);
   opP.usd ||= usdRate(); list = null;
 }
 export const usd = () => opP.usd || 0;
@@ -23,9 +26,9 @@ export const westKey = (set, num) => `w|${set}|${normNum(num)}`;
 /** Todo lo que hace falta para pintar una carta. lang decide el nombre y la foto cuando existe esa edición. */
 export function card(key, lang) {
   const [ed, a, b] = key.split('|');
-  if (ed === 'op') { const h = opBy.get(a); if (!h) return null; const [s, c] = h, t = c[7] ? TCG(c[7]) + '_200w.jpg' : '', T = c[7] ? TCG(c[7]) + '_in_1000x1000.jpg' : '', f = a[0] === 'c' ? { img: c[6] && (!t || /_/.test(c[6])) ? OFI(c[6]) : t, big: c[6] ? OFI(c[6]) : T, alt: t, about: !!c[8], ja: true } : { img: TCG(a) + '_200w.jpg', big: TCG(a) + '_in_1000x1000.jpg' }; return { key, g: 'op', ed, set: s.id, setName: s.n, code: s.id, num: c[1], label: c[1], name: c[2], v: c[3], r: c[4], color: c[5], tint: tint[c[5]?.split(/[;/ ]/)[0]] || '#2b2e36', ...f, date: s.d }; }
+  if (ed === 'op') { const h = opBy.get(a); if (!h) return null; const [s, c] = h, f = a[0] === 'c' || lang === 'ja' ? { ...fotoJa(a, c), ja: a[0] === 'c' } : enPic(a); return { key, g: 'op', ed, set: s.id, setName: s.n, code: s.id, num: c[1], label: c[1], name: c[2], v: c[3], r: c[4], color: c[5], tint: tint[c[5]?.split(/[;/ ]/)[0]] || '#2b2e36', ...f, date: s.d }; }
   const r = ed === 'ja' ? byId('ja', a, b) : lang === 'es' ? byId('es', a, b) : byId('en', a, b) || byId('es', a, b); if (!r) return null;
-  const pic = r.img || (ed === 'w' && (byId('en', a, b)?.img || byId('es', a, b)?.img)) || r.ref; return { key, g: 'pk', ed, set: r.set, setName: r.setName, code: r.code || r.set, num: r.num, label: numLabel(r), name: r.name, v: '', r: '', tint: '#2b2e36', img: pic ? pic + '/low.webp' : '', big: pic ? pic + '/high.webp' : '', borrowed: !r.img && !!pic, ref: r };
+  const pic = r.img || (ed === 'w' && (byId('en', a, b)?.img || byId('es', a, b)?.img)) || r.ref; return { key, g: 'pk', ed, set: r.set, setName: r.setName, code: r.code || r.set, num: r.num, label: numLabel(r), name: r.name, v: '', r: '', tint: '#2b2e36', img: pic ? pic + '/low.webp' : '', big: pic ? pic + '/high.webp' : '', borrowed: !r.img && !!pic, foto: !r.img && pic ? 'Foto de otra edición: de esta no hay ninguna.' : '', ref: r };
 }
 /** Las tiradas japonesas de una carta de One Piece catalogada en inglés. */
 export const jaOf = key => key.startsWith('op|') && key[3] !== 'c' ? twinJa.get(card(key)?.num) || [] : [];
