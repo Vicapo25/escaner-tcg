@@ -1,4 +1,4 @@
-// Foto japonesa de cada carta de One Piece → docs/data/op-fotos.json: { idCarta: 'OP06/OP06-036_p3' }; o la dirección entera, o «=id» de la inglesa con el mismo dibujo, o «~ruta» si la foto es de otra versión.
+// Foto japonesa de cada carta de One Piece → docs/data/op-fotos.json: { idCarta: 'OP06/OP06-036_p3' }; o la dirección entera, o «=id» de la inglesa con el mismo dibujo, o «~ruta» si la foto es de otra versión. «_n» es el nombre de la edición de algunas promos.
 // Lo ya mirado queda en tools/op-fotos-vistas.json (código japonés: día) y se vuelve a mirar al mes si faltaba algo.
 // node tools/build-op-ja.mjs [máximo de fotos a mirar]   (después de build-op.mjs; antes: npm ci --ignore-scripts --prefix tools)
 // La web oficial japonesa no deja enseñar sus fotos desde otras páginas; las de Limitless (las mismas, a 600 × 838) sí. Aquí no se guarda ninguna: solo qué foto toca a qué carta.
@@ -19,7 +19,7 @@ const en = new Map(), ja = new Map(); for (const s of R('op.json').sets) for (co
 const packs = await get(PUNK + 'packs.json', 'json'), ids = new Map(); await pool(Object.keys(packs || {}), 6, async p => { const L = await get(`${PUNK}data/${p}.json`, 'json'); for (const c of L ? Array.isArray(L) ? L : Object.values(L) : []) { const k = c.id.split('_')[0]; (ids.get(k) || ids.set(k, new Set()).get(k)).add(c.id); } }); if (ids.size < 2500) throw Error('La lista japonesa solo trae ' + ids.size + ' números');
 const out = { j: R('op-fotos.json') || {}, no: R('../../tools/op-fotos-vistas.json') || {} }; const why = { varias: 0, nose: 0, oficial: 0, inglesa: 0, ninguna: 0 }; let left = MAX, seen = 0, made = 0, gone = 0;
 /** Solo números con alguna carta sin foto y fotos que no se hayan buscado este mes. */
-const todo = [...ids].filter(([num, s]) => [...en.get(num) || [], ...ja.get(num) || []].some(c => (out.j[c[0]] || '~')[0] === '~') && [...s].some(id => !(day - out.no[id] < 30)));
+const todo = [...ids].filter(([num, s]) => [...en.get(num) || [], ...ja.get(num) || []].some(c => (out.j[c[0]] || '~')[0] === '~') && [...s].some(id => !(day - out.no[id] < 10)));
 await pool(todo, 6, async ([num, all]) => {
   const list = [...all].filter(id => !/_r/.test(id)).sort((a, b) => a.length - b.length || a.localeCompare(b)); if (left < list.length) return; left -= list.length; const got = [];
   for (const id of list) { const b = await get(LIM + path(id) + '_JP.webp'); seen++; if (!b) { gone++; out.no[id] = day; continue; } got.push([id, await see(b)]); }
@@ -31,6 +31,15 @@ await pool(todo, 6, async ([num, all]) => {
     if (best[0] > .95) { out.j[c[0]] = path(best[1]); made++; } else if (eng[0] > .84) { out.j[c[0]] = '=' + eng[1]; made++; why.inglesa++; } else { why.ninguna++; other(); }
   }
 });
-Object.assign(out.j, HAND); const live = new Set([...en.values(), ...ja.values()].flat().map(c => String(c[0]))); for (const k in out.j) if (!live.has(k)) delete out.j[k];
+/* PriceCharting tiene las que Limitless no: promos y los sets recién salidos (tools/fotos-pc.json, { número: [[foto, edición]] }, recogido a mano). Mismo criterio: manda el dibujo, no el nombre. */
+const PCJ = R('../../tools/fotos-pc.json') || {}, name = out.j._n ||= {}, weak = f => !f || /^[~=]/.test(f), ES = { Event: 'Evento', 'Full Art': 'Arte completo', 'Alternate Art': 'Arte alternativo', Tournament: 'Torneo', Winner: 'Ganador', Judge: 'Juez', 'Magazine Promo': 'Promo de revista', Comic: 'Promo del cómic', 'Promotion Pack': 'Pack promocional', 'Live Action': 'Imagen real' }; let pcs = 0;
+await pool(Object.entries(PCJ).filter(([num, l]) => l.some(([k]) => !(day - out.no['pc:' + k] < 30)) && ([...en.get(num) || []].some(c => weak(out.j[c[0]])) || (ja.get(num) || []).some(c => weak(out.j[c[0]])))), 6, async ([num, l]) => {
+  const got = []; for (const [k, label] of l) { const b = await get(PC + k + '/240.jpg'); out.no['pc:' + k] = day; if (b) got.push([k, await see(b), label]); } if (!got.length) return; const top = v => got.map(([k, w, label]) => [dot(v, w), k, label]).sort((a, b) => b[0] - a[0]);
+  for (const c of en.get(num) || []) { const p = prints.get(String(c[0])); if (!p || !weak(out.j[c[0]])) continue; const best = top(p)[0]; if (best[0] > .68) { out.j[c[0]] = PC + best[1] + '/'; pcs++; } }
+  const J = ja.get(num) || []; for (const c of J) { if (!weak(out.j[c[0]])) continue; const b = c[6] && await get(OFI + c[6] + '.png').catch(() => null), t = b ? top(await see(b)) : null, alone = J.length === 1 && got.length === 1;
+    if (t ? !c[8] && t[0][0] > .84 : alone) { const [, k, label] = t?.[0] || [0, got[0][0], got[0][2]]; out.j[c[0]] = PC + k + '/'; pcs++; if (label && !(t?.[1]?.[0] > .84)) name[c[0]] = ES[label] || label; }
+    else if (!out.j[c[0]] || out.j[c[0]][0] === '=' && t?.[0][0] > .84) out.j[c[0]] = '~' + PC + (t?.[0][1] || got[0][0]) + '/'; }
+});
+Object.assign(out.j, HAND); const live = new Set([...en.values(), ...ja.values()].flat().map(c => String(c[0]))); for (const k in out.j) if (k !== '_n' && !live.has(k)) delete out.j[k]; for (const k in name) if (!live.has(k) || !/^(Versión|$)/.test([...ja.values()].flat().find(c => String(c[0]) === k)[3])) delete name[k];
 const W = (f, o) => fs.writeFileSync(new URL(f, D), JSON.stringify(Object.fromEntries(Object.entries(o).sort()))); W('op-fotos.json', out.j); W('../../tools/op-fotos-vistas.json', out.no);
-console.log(`Fotos japonesas: ${Object.values(out.j).filter(f => !/^[~=]/.test(f)).length} cartas con la suya, ${Object.values(out.j).filter(f => /^[~=]/.test(f)).length} con otra parecida (${made} nuevas) · ${seen} miradas, ${gone} no están · quedan ${Math.max(0, todo.length - seen)} números por mirar · promos:`, JSON.stringify(why));
+console.log(`Fotos japonesas: ${Object.values(out.j).filter(f => !weak(f)).length - 1} cartas con la suya (${pcs} nuevas de PriceCharting), ${Object.values(out.j).filter(weak).length} con otra parecida (${made} nuevas) · ${seen} miradas, ${gone} no están · quedan ${Math.max(0, todo.length - seen)} números por mirar · promos:`, JSON.stringify(why));

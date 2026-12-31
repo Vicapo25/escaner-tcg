@@ -162,6 +162,7 @@ h1{font:700 31px/1.1 var(--cif);letter-spacing:-.015em}h2{font:700 23px/1.2 var(
 .cv-nav.fija{margin-left:44px}.caja .pie{padding:0}.facts.cuatro{grid-template-columns:repeat(4,1fr);gap:6px}.facts.cuatro div{padding:8px 6px;text-align:center}.facts.cuatro div:last-child:nth-child(odd){grid-column:auto}.facts.cuatro b{font-size:15.5px}.facts.cuatro div{display:flex;flex-direction:column;justify-content:space-between}.facts.cuatro small{font-size:12px;white-space:normal;line-height:1.25;width:4.7em;margin:0 auto}.hist{border-top:1px solid var(--ln);margin-top:14px}.hist:empty{display:none}.jap .mr b{white-space:normal;line-height:1.25}
 @media(max-width:350px){.cv-nav button{font-size:13px;padding:0 3px}.facts.cuatro{grid-template-columns:repeat(2,1fr)}}
 .apuesta .big-g b{white-space:normal;font-size:19px;line-height:1.25}.apuesta .facts{margin:0}.apuesta .facts small{white-space:normal;line-height:1.25}.apuesta .facts div{padding:9px 10px}
+.ed-c{display:flex;align-items:center;gap:16px}.ed-c>.pic{width:92px;flex:none;box-shadow:0 8px 22px rgba(0,0,0,.35)}.ed-c>div{min-width:0;display:grid;gap:4px}.ed-c h2,.ed-c .sub{margin:0}.ed-f{font-size:13px;opacity:.8}
 .foto-n{text-align:center;margin-top:-4px}.foto-n:empty{display:none}
 .facts.cuatro b{white-space:nowrap}@media(max-width:380px){.facts.cuatro div{padding:8px 3px}.facts.cuatro b{font-size:14.5px}}
 .ck-g.dos{grid-template-columns:repeat(2,minmax(0,1fr))}

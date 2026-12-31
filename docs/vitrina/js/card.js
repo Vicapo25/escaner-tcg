@@ -6,7 +6,8 @@ import { eur, pic, btn, chips, stepper, field, money, press, flag, delta, pct, g
 const openCheck = o => import('./check.js').then(m => m.openCheck(o)).catch(e => { console.error(e); toast('Revisar el estado necesita conexión la primera vez'); });
 /** Lo que se vio la última vez que se revisó, en una frase. */
 export const said = r => { const L = ['sin marcas', 'desgaste leve', 'desgaste claro', 'desgaste fuerte']; return `Revisada el ${new Date(r.at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}: ${[r.f != null && 'delante ' + L[r.f], r.b != null && 'detrás ' + L[r.b], r.c && `centrado ${r.c}`, r.x?.length ? 'posible falsa' : ''].filter(Boolean).join(', ')}${r.z ? ` (${r.z})` : ''}.`; };
-export const langsFor = key => onlyJa(key) ? ['ja'] : key.startsWith('op|') ? jaOf(key).length && !price(key, 'ja') ? ['en'] : ['en', 'ja'] : ['es', 'en'];
+/** One Piece: inglés y japonés. Solo inglés si la japonesa va aparte, como promo suya con el mismo dibujo. */
+export const langsFor = key => onlyJa(key) ? ['ja'] : key.startsWith('op|') ? !price(key, 'ja') && (jaOf(key, true).length || /^P-/.test(card(key)?.num) && jaOf(key).length) ? ['en'] : ['en', 'ja'] : ['es', 'en'];
 export const defLang = key => { const l = langsFor(key), d = cfg.lang[gameOf(key)]; return l.includes(d) ? d : key.startsWith('w|') && d in LANGS && d !== 'ja' ? d : l[0]; };
 /** Añade copias. Si ya hay una igual (idioma, estado, versión y precio pagado), le suma. Devuelve cómo deshacerlo. */
 export function addItem(key, { lang = defLang(key), cond = cfg.cond, qty = 1, paid = null, label = '', extra = {} } = {}) {
