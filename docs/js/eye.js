@@ -67,8 +67,8 @@ function hoped(F) {
   for (const h of hopes) { const got = h.r.list.slice(0, h.deep).filter(x => ref(x.i, 0)).length; if (got <= (h.got || 0)) continue; h.got = got; if (verify(F, h.r, h.deep)) { hopes = hopes.filter(x => x !== h); tracks.push(setCard({ id: next++, n: 1 }, h.r)); return hoped(F); } }
 }
 /** Ajusta cada lado al filo que se ve a menos de un 5 %: la recta con más salto de color, y de varias parecidas, la de más afuera. */
-function rim(F, q) {
-  const { d, w, h } = F, M = homography(q), n = 40, K = 26, S = .055, px = (u, v, o) => { const [X, Y] = at(M, u, v), x = Math.round(X - .5), y = Math.round(Y - .5); if (x < 0 || y < 0 || x >= w || y >= h) return false; const p = (y * w + x) * 4; o[0] = d[p]; o[1] = d[p + 1]; o[2] = d[p + 2]; return true; }, a = [0, 0, 0], b = [0, 0, 0];
+function rim(F, q, S = .055) {
+  const { d, w, h } = F, M = homography(q), n = 40, K = 26, px = (u, v, o) => { const [X, Y] = at(M, u, v), x = Math.round(X - .5), y = Math.round(Y - .5); if (x < 0 || y < 0 || x >= w || y >= h) return false; const p = (y * w + x) * 4; o[0] = d[p]; o[1] = d[p + 1]; o[2] = d[p + 2]; return true; }, a = [0, 0, 0], b = [0, 0, 0];
   const L = [[1, 0, 1], [0, 1, -1], [1, 1, -1], [0, 0, 1]].map(([flat, far, dir]) => {                // arriba, derecha, abajo, izquierda
     const G = []; for (let i = 0; i < n; i++) { const u = .08 + .84 * i / (n - 1), r = new Float32Array(2 * K + 1); for (let k = -K; k <= K; k++) { const e = far + dir * k / K * S * (flat ? 63 / 88 : 1), s = .012 * dir * (flat ? 63 / 88 : 1); if ((flat ? px(u, e - s, a) && px(u, e + s, b) : px(e - s, u, a) && px(e + s, u, b))) r[k + K] = Math.min(60, Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2])); } G.push(r); }
     const all = []; let top = 0; for (let m = -12; m <= 12; m++) for (let k = -K; k <= K; k++) { let s = 0; for (let i = 0; i < n; i++) { const z = Math.round(k + m * (i / (n - 1) - .5) * 2) + K; s += G[i][z] || 0; } s /= n; all.push([s, k, m]); if (s > top) top = s; }
@@ -78,7 +78,15 @@ function rim(F, q) {
 }
 /** Sin foto de catálogo (One Piece), el seguimiento se queda con el marco del primer encaje, que puede venir corrido: si se ve el filo de la carta y con él encaja igual de bien, vale el filo. */
 function snug(F, t, near) {
-  let q = t.quad, top = fit(look(F, q), t.art).sim - .07; for (let o of near) { if (dist(o[0], q[0]) > dist(o[2], q[0])) o = flip(o); const s = one(look(F, o), t.art); if (s > top) { top = s; t.quad = o; } } return t.quad = rim(F, t.quad);
+  let q = t.quad, top = fit(look(F, q), t.art).sim - .07; for (let o of near) { if (dist(o[0], q[0]) > dist(o[2], q[0])) o = flip(o); const s = one(look(F, o), t.art); if (s > top) { top = s; t.quad = o; } }
+  const a = polish(F, t.quad, t.art), r = rim(F, a.quad, .025); return t.quad = one(look(F, r), t.art) > a.sim - .03 ? r : a.quad;
+}
+/** El filo engaña cuando el borde es negro y el fondo también: antes se mueve el marco (sitio, ancho, alto, giro y esquinas) hasta donde el dibujo coincide mejor. Girar o torcer, solo si se gana bastante. */
+const MOVES = [[1, 0, 1, 0, 1, 0, 1, 0], [0, 1, 0, 1, 0, 1, 0, 1], [-1, 0, 1, 0, 1, 0, -1, 0], [0, -1, 0, -1, 0, 1, 0, 1], [1, 0, 1, 0, -1, 0, -1, 0], [0, 1, 0, -1, 0, -1, 0, 1], [1, 0, -1, 0, 1, 0, -1, 0], [0, 1, 0, -1, 0, 1, 0, -1]];
+function polish(F, q, art) {
+  const w = big(q); let sim = one(look(F, q), art);
+  for (const st of [.03, .015, .007]) for (let g = 0, go = 1; go && g < 4; g++) { go = 0; for (const [k, m] of MOVES.entries()) for (const d of [st * w, -st * w]) { const o = q.map((p, i) => [p[0] + m[i * 2] * d, p[1] + m[i * 2 + 1] * d]), s = one(look(F, o), art); if (s > sim + (k < 4 ? .001 : sim > .78 ? .004 : .012)) { sim = s; q = o; go = 1; break; } } }
+  return { quad: q, sim };
 }
 /** Sigue una carta grande encajando su dibujo: vale aunque se salga del cuadro. */
 function hold(F, t, near) {

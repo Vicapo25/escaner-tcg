@@ -42,6 +42,9 @@ const drawn = (j, id) => { const l = opBy.get(j.slice(3))?.[1][9]; return l ? l.
 export const sameEn = key => { const c = key.startsWith('op|c') && opBy.get(key.slice(3))?.[1], l = c && c[9]; return l?.length ? 'op|' + (l.includes(+c[7]) ? c[7] : l[0]) : ''; };
 /** Las otras inglesas con el mismo dibujo (reimpresiones): comparten la misma foto japonesa. */
 export const sameArt = key => { const f = key.startsWith('op|') && fotos[key.slice(3)]; if (!f || /^[~=!]/.test(f)) return []; const n = card(key)?.num; return (artBy.get(f) || []).filter(k => k !== key && card(k)?.num === n); };
+/** DON!!: ¿la de marco dorado o de brillo? Y la pareja: el mismo dibujo del mismo set con el otro marco. */
+export const isDon = key => key.startsWith('op|') && opBy.get(key.slice(3))?.[1][1] === 'DON!!', goldDon = key => isDon(key) && /Dorada|Foil/.test(opBy.get(key.slice(3))[1][3]);
+export const donKin = key => { const h = isDon(key) && opBy.get(key.slice(3)), bare = v => v.replace(/( · |^)(Dorada|Special Foil)$/, ''); return h ? h[0].c.filter(c => c[1] === 'DON!!' && c !== h[1] && bare(c[3]) === bare(h[1][3])).map(c => 'op|' + c[0]) : []; };
 /** Lo que la cámara sabe revisar: Pokémon por las dos caras y One Piece por el dorso azul (el de líderes y DON!! es otro). */
 export const checkable = c => c.g === 'pk' || c.g === 'op' && c.num !== 'DON!!' && !/^L/.test(c.r);
 /** Las otras promos japonesas con el mismo número: cartas distintas, cada una con su precio. */
