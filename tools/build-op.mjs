@@ -50,7 +50,7 @@ for (const s of sets) {
 /* ---------- 2b. promos japonesas ---------- */
 // TCGplayer solo cataloga la edición inglesa. Las promos japonesas salen de Cardmarket: una ficha por cada versión que allí se vende, con su mismo orden (V.1, V.2…).
 // La lista oficial japonesa (packs 550901 y 550801, tomada de punk-records) dice qué fotos existen: si hay tantas como versiones, van una a una; si no, la foto es orientativa.
-const JA = [[5511, 'P-JP', 'Promos japonesas'], [5510, 'PR-JP', 'Promos japonesas de otras colecciones']], NOTE = { 804768: 'Caja MONSTERS (guía y DVD)', 804825: 'Best Selection Vol. 3', 870417: 'Edición Asia' };
+const JA = [[5511, 'P-JP', 'Promos japonesas'], [5510, 'PR-JP', 'Promos japonesas de otras colecciones']], NOTE = { 804768: 'Caja MONSTERS (guía y DVD)', 804825: 'Best Selection Vol. 3', 870417: 'Edición Asia (lleva «For Asia» impreso)' };
 const official = new Map(); for (const k of ['550901', '550801']) { const l = await get(`https://raw.githubusercontent.com/buhbbl/punk-records/main/japanese/data/${k}.json`).catch(e => (console.log('sin lista oficial japonesa:', e.message), [])); for (const c of Array.isArray(l) ? l : Object.values(l)) { const n = c.id.split('_')[0]; (official.get(n) || official.set(n, []).get(n)).push(c.id); } }
 const twins = new Map(); for (const s of sets) for (const c of s.c) if (c.usd && (!twins.has(c.num) || s.id === 'OP-PR' && c.num.startsWith('P-'))) twins.set(c.num, c); const before = R('op.json');
 if (official.size < 200 && before) for (const s of before.sets.filter(s => JA.some(x => x[1] === s.id))) sets.push({ ...s, ja: true, c: s.c.map(c => ({ id: c[0], num: c[1], name: c[2], v: c[3], r: c[4], k: c[5], more: c.slice(6) })) });
