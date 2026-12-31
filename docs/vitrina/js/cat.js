@@ -1,6 +1,6 @@
 // Catálogo único de Pokémon y One Piece, buscador y precios. Claves: w|set|num (Pokémon occidental), ja|set|num (Pokémon japonés), op|producto (One Piece).
 import { loadIndex, getIndex, byId, fetchPrice, normNum, numLabel, jaTwins, usdRate } from '../../js/data.js';
-import { kvGet, kvSet, items, emit } from './store.js';
+import { kvGet, kvSet, items, emit } from './store.js'; import { gradeWorth, refreshGraded } from './grad.js';
 export const LANGS = { es: 'Español', en: 'Inglés', ja: 'Japonés', fr: 'Francés', de: 'Alemán', it: 'Italiano', pt: 'Portugués', ko: 'Coreano', zh: 'Chino' };
 export const COND = { M: 'Perfecta', NM: 'Casi nueva', EX: 'Excelente', GD: 'Buena', LP: 'Algo jugada', PL: 'Jugada', PO: 'Muy gastada' };
 export const GAME = { pk: 'Pokémon', op: 'One Piece' };
@@ -50,26 +50,34 @@ export function search(q, g, max = 120) {
 export function byName(q, g, ed) { warm(); const t = ' ' + plain(q) + ' '; return list.filter(x => x.g === g && (g === 'op' || (ed === 'ja' ? x.j : !x.j)) && ` ${x.a} ${x.b} `.includes(t)).sort((a, b) => a.d.localeCompare(b.d) || a.k.localeCompare(b.k, 'es', { numeric: true })).map(x => x.k); }
 
 /* ---------- precios ---------- */
-const pk = (key, lang) => key, jp = lang => lang === 'ja' || lang === 'ko' || lang === 'zh';
-/** Precio que ya se sabe, sin pedir nada: { v, low, a7, a30, src, label } o null si no hay; undefined si aún no se ha mirado. */
+const jp = lang => lang === 'ja' || lang === 'ko' || lang === 'zh';
+/** La cifra grande es la «Tendencia» que publica Cardmarket, la misma que se ve en su web. Solo si está rota (se aparta más de la mitad de lo que de verdad se paga: tendencia, media de 7 y de 30 días) vale la cifra central de las tres, y se avisa. */
+const main = p => { const m = p?.trend || 0, t = p?.tend || m, odd = Math.max(m, t) >= 1 && m > 0 && Math.max(m / t, t / m) > 1.5; return [odd ? m : t, odd ? 1 : 0]; };
+/** Fila guardada de una versión: [versión, precio, desde, media 7 d, media 30 d, producto de Cardmarket, tendencia, media 1 d, rota, producto de TCGplayer, reverse]. */
+export const line = (key, label) => { const l = P[key]?.l; return l && (label && l.find(x => x[0] === label) || l.find(x => x[1]) || l[0]); };
+/** Precio que ya se sabe, sin pedir nada: { v, low, a1, a7, a30, tend, odd, src, label } o null si no hay; undefined si aún no se ha mirado. */
 export function price(key, lang, label) {
-  if (key.startsWith('op|')) { const id = key.slice(3), r = jp(lang) ? opP.j[id] : opP.e[id]; if (r) return { v: r[0], low: r[1], a7: r[2], a30: r[3], src: jp(lang) ? 'Cardmarket · edición japonesa' : 'Cardmarket', at: opP.at, id: r[4] }; const u = opP.u[id]; if (jp(lang)) return null; return u && opP.usd ? { v: Math.round(u * opP.usd * 100) / 100, src: 'TCGplayer, pasado a euros', at: opP.at, usd: u } : null; }
-  const r = P[pk(key)]; if (!r) return undefined; const x = label && r.l.find(x => x[0] === label) || r.l.find(x => x[1]) || r.l[0]; return x?.[1] || x?.[2] ? { v: x[1] || x[2], low: x[2], a7: x[3], a30: x[4], label: x[0], src: x[1] ? 'Cardmarket' : 'Cardmarket, desde', at: r.at, id: x[5] } : null;
+  if (key.startsWith('op|')) { const id = key.slice(3), r = jp(lang) ? opP.j[id] : opP.e[id]; if (r) return { v: r[0], low: r[1], a7: r[2], a30: r[3], a1: r[5] || 0, tend: r[6] || r[0], odd: !!r[6], src: (r[6] ? 'Media de ventas' : 'Tendencia') + ' de Cardmarket' + (jp(lang) ? ' · edición japonesa' : ''), at: opP.at, id: r[4] }; const u = opP.u[id]; if (jp(lang)) return null; return u && opP.usd ? { v: Math.round(u * opP.usd * 100) / 100, src: 'TCGplayer, pasado a euros', at: opP.at, usd: u } : null; }
+  const x = line(key, label); if (!P[key]) return undefined; return x?.[1] || x?.[2] ? { v: x[1] || x[2], low: x[2], a7: x[3], a30: x[4], a1: x[7] || 0, tend: x[6] || x[1], odd: !!x[8], label: x[0], src: !x[1] ? 'Desde, en Cardmarket' : x[8] ? 'Media de ventas de Cardmarket' : 'Tendencia de Cardmarket', at: P[key].at, id: x[5] } : null;
 }
 export const variants = key => key.startsWith('op|') ? [] : (P[key]?.l || []).map(x => x[0]);
-const FRESH = 72e6, asking = new Map(), queue = []; let busy = 0;
+/** Vale lo guardado hoy; si la guía es de ayer, se vuelve a mirar cada 3 horas por si ya ha salido la nueva. */
+const fresh = r => r && r.l[0]?.length > 10 && Date.now() - r.t < (r.at && Date.now() - Date.parse(r.at) > 936e5 ? 108e5 : 72e6);
+const asking = new Map(), queue = []; let busy = 0;
 const pump = () => { while (busy < 6 && queue.length) { const [f, ok] = queue.shift(); busy++; f().then(ok, () => ok(false)).finally(() => { busy--; pump(); }); } };
 const store = () => { clearTimeout(saveT); saveT = setTimeout(() => kvSet('precios', P), 1200); };
 /** Pide el precio de una carta de Pokémon si no lo tiene o es de ayer. first = delante de la cola. */
 export function ask(key, first = true) {
-  if (key.startsWith('op|')) return Promise.resolve(true); const r = P[key]; if (r && Date.now() - r.t < FRESH) return Promise.resolve(true); if (asking.has(key)) return asking.get(key);
+  if (key.startsWith('op|')) return Promise.resolve(true); if (fresh(P[key])) return Promise.resolve(true); if (asking.has(key)) return asking.get(key);
   const [ed, a, b] = key.split('|'), ref = ed === 'ja' ? byId('ja', a, b) : byId('en', a, b) || byId('es', a, b); if (!ref) return Promise.resolve(false);
-  const q = new Promise(ok => { queue[first ? 'unshift' : 'push']([async () => { const f = await fetchPrice(ref); P[key] = { t: f.viejo ? f.t : Date.now(), at: f.variants.find(v => v.price?.at)?.price.at || '', l: f.variants.map(v => [v.label, v.price?.trend || 0, v.price?.low || 0, v.price?.avg7 || 0, v.price?.avg30 || 0, v.price?.idProduct || 0]) }; store(); return true; }, ok]); pump(); }).finally(() => asking.delete(key)); asking.set(key, q); return q;
+  const q = new Promise(ok => { queue[first ? 'unshift' : 'push']([async () => { const f = await fetchPrice(ref); P[key] = { t: f.viejo ? f.t : Date.now(), at: f.variants.find(v => v.price?.at)?.price.at || '', l: f.variants.map(v => { const [m, odd] = main(v.price); return [v.label, m, v.price?.low || 0, v.price?.avg7 || 0, v.price?.avg30 || 0, v.price?.idProduct || 0, v.price?.tend || v.price?.trend || 0, v.price?.avg1 || 0, odd, v.tcg || 0, v.rev ? 1 : 0]; }) }; store(); return true; }, ok]); pump(); }).finally(() => asking.delete(key)); asking.set(key, q); return q;
 }
-export const worth = it => it.manual > 0 ? it.manual : price(it.key, it.lang, it.var)?.v ?? null;
+/** Lo que vale una copia: lo que pongas a mano; si está gradeada, lo que se paga por esa nota; si no, el precio de mercado. */
+export const worth = it => it.manual > 0 ? it.manual : (it.grade ? gradeWorth(it) : null) ?? price(it.key, it.lang, it.var)?.v ?? null;
+export const how = it => it.manual > 0 ? 'mano' : it.grade ? gradeWorth(it) != null ? 'nota' : 'suelta' : 'mercado';
 /** Pone al día todo lo que tienes. onStep(hechas, total). */
 export async function refresh(onStep = () => {}) {
-  const l = [...new Set([...items.values()].map(i => i.key))].filter(k => !k.startsWith('op|') && !(P[k] && Date.now() - P[k].t < FRESH)); let n = 0, bad = 0; onStep(0, l.length); await Promise.all(l.map(k => ask(k, false).then(ok => { if (!ok) bad++; onStep(++n, l.length); }))); if (l.length) emit(); return { n: l.length, bad };
+  const l = [...new Set([...items.values()].map(i => i.key))].filter(k => !k.startsWith('op|') && !fresh(P[k])); let n = 0, bad = 0; onStep(0, l.length); await Promise.all(l.map(k => ask(k, false).then(ok => { if (!ok) bad++; onStep(++n, l.length); }))); if (l.length) emit(); await refreshGraded(); return { n: l.length, bad };
 }
 /** Cartas que tienes de cada clave. */
 export function owned() { const m = new Map(); for (const i of items.values()) m.set(i.key, (m.get(i.key) || 0) + i.qty); return m; }

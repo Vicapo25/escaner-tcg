@@ -8,7 +8,10 @@ export const full = n => nf(n, 2) + ' €';
 export const secret = t => cfg.hide ? '••••' : t;
 /** «12,50», «12.5» o «1.250,00» → número; vacío o raro → null. */
 export function num(t) { t = String(t ?? '').replace(/[^\d.,-]/g, ''); if (!/\d/.test(t)) return null; const c = t.lastIndexOf(','), d = t.lastIndexOf('.'); if (c > d) t = t.replace(/\./g, '').replace(',', '.'); else if (d > c && c >= 0) t = t.replace(/,/g, ''); else if (d >= 0 && t.split('.').length > 2) t = t.replace(/\./g, ''); const n = parseFloat(t); return isFinite(n) ? n : null; }
-export const sum = l => { let v = 0, paid = 0, base = 0, n = 0, none = 0; for (const i of l) { const w = worth(i); n += i.qty; if (w == null) none += i.qty; else v += w * i.qty; if (i.paid != null) { paid += i.paid * i.qty; if (w != null) base += (w - i.paid) * i.qty; } } return { v, paid, gain: base, n, none, has: l.some(i => i.paid != null && worth(i) != null) }; };
+/** v: lo que vale todo · paid: todo lo pagado. La ganancia compara solo las copias con las dos cosas: base (pagado) → now (valen hoy). free: copias sin lo pagado apuntado. */
+export const sum = l => { const s = { v: 0, paid: 0, base: 0, now: 0, gain: 0, n: 0, none: 0, free: 0, both: 0 }; for (const i of l) { const w = worth(i), q = i.qty; s.n += q; if (w == null) s.none += q; else s.v += w * q; if (i.paid == null) { s.free += q; continue; } s.paid += i.paid * q; if (w != null) { s.base += i.paid * q; s.now += w * q; s.both += q; } } s.gain = s.now - s.base; s.has = s.both > 0; s.pct = s.base > 0 ? s.gain / s.base * 100 : null; return s; };
+/** «+65,70 € · +131 %». Lo regalado no tiene porcentaje. */
+export const gains = (g, base) => signed(g) + (base > 0 ? ' · ' + pct(g / base * 100) : '');
 
 /** Foto de carta. Si falta, se ve el nombre sobre el color de la carta: nunca un hueco roto. */
 export function pic(c, { big, cls = '', eager } = {}) {
@@ -38,7 +41,7 @@ export const btn = (ic, label, f, cls = '') => press(el('button.ib' + (cls && '.
 /** Fila de opciones; una elegida. get() dice cuál. */
 export function chips(opts, get, set, cls = '') {
   const row = el('div.chips.nodrag' + (cls && '.' + cls), { role: 'group' }), paint = () => { [...row.children].forEach(b => { const on = b.v === get(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); };
-  opts.forEach(([v, t, ic]) => { const b = el('button', { type: 'button' }, ic || '', t); b.v = v; press(b, () => { set(v); paint(); b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }); row.append(b); }); paint(); row.paint = paint; return row;
+  opts.forEach(([v, t, ic]) => { const b = el('button', { type: 'button' }, ic || '', t); b.v = v; press(b, () => { set(v); paint(); b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }); row.append(b); }); paint(); row.paint = paint; requestAnimationFrame(() => { const b = row.querySelector('.on'); if (b && row.scrollWidth > row.clientWidth && b.offsetLeft + b.offsetWidth > row.clientWidth) row.scrollLeft = b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2; }); return row;
 }
 /** Interruptor con pastilla que se desliza de una opción a otra. */
 export function seg(opts, get, set) {

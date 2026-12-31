@@ -39,7 +39,7 @@ for (const s of sets) {
   if (s.id === 'OP-PR') continue; const by = numbers(s), L = [...X.values()].filter(x => { let i = 0; for (const n of x.by.keys()) i += by.has(n); return i / (x.by.size + by.size - i) > .5; }).map(x => pair(by, x)).filter(p => p && Math.exp(p.m) > .28 && Math.exp(p.m) < 3.2), near = L.filter(p => { const d = days(p.x.d.slice(0, 10), s.d); return d > -40 && d < 31; });
   const best = (near.length ? near : L).sort((a, b) => a.mad + a.odd / a.out.length * 2 - b.mad - b.odd / b.out.length * 2)[0]; if (best) { west.set(s.id, best); used.add(best.x.id); }
 }
-const e = {}, j = {}, u = {}, row = id => { const g = G.get(id); return [r3(eur(id)), r3(ok(g.low)), r3(ok(g.avg7)), r3(ok(g.avg30)), id]; }; let far = 0;
+const e = {}, j = {}, u = {}, row = id => { const g = G.get(id), m = eur(id), t = ok(g.trend) ? g.trend : m, odd = Math.max(m, t) >= 1 && Math.max(m / t, t / m) > 1.5; return [r3(odd ? m : t), r3(ok(g.low)), r3(ok(g.avg7)), r3(ok(g.avg30)), id, r3(ok(g.avg1)), ...odd ? [r3(t)] : []]; }; let far = 0;
 for (const s of sets) {
   const by = numbers(s), w = west.get(s.id); for (const c of s.c) if (c.usd) u[c.id] = r3(c.usd);
   if (w) for (const [c, id, q] of w.out) if (Math.abs(q - w.m) < 1.7 || eur(id) < .35 && c.usd < .35) e[c.id] = row(id); else far++;
