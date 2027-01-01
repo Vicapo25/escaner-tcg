@@ -1,0 +1,21 @@
+// Escanear lo que te dan en un cambio: va al cambio, no a la colección, y la bandeja que dejaste sin guardar sigue igual. node tests/escanear-cambio.mjs <carpeta>
+import { chromium, serve, ROOT } from './lib.mjs'; import { execFileSync } from 'child_process'; import fs from 'fs';
+const dir = process.argv[2], W = 1080, H = 2340, f = `${dir}/cambio.mjpeg`, img = `${dir}/sv08-237.webp`; fs.mkdirSync(dir, { recursive: true }); let bad = 0; const ok = (n, c, x = '') => { if (!c) bad++; console.log(c ? 'OK  ' : 'FALLA', n, c ? '' : x); };
+if (!fs.existsSync(img)) { const j = await (await fetch('https://api.tcgdex.net/v2/en/cards/sv08-237')).json(); fs.writeFileSync(img, Buffer.from(await (await fetch(j.image + '/high.webp')).arrayBuffer())); }
+execFileSync('python3', ['-I', '-c', `
+import sys,math,io
+from PIL import Image,ImageDraw,ImageFilter
+W,H=${W},${H};B=Image.new('RGB',(W,H),(150,118,84));c=Image.open(sys.argv[2]).convert('RGB').resize((640,894),Image.LANCZOS);m=Image.new('L',c.size,0);ImageDraw.Draw(m).rounded_rectangle((0,0,639,893),radius=28,fill=255);B.paste(c,(220,620),m);B=B.filter(ImageFilter.GaussianBlur(.8))
+with open(sys.argv[1],'wb') as o:
+    for i in range(60):
+        b=io.BytesIO();B.transform(B.size,Image.AFFINE,(1,0,6*math.sin(i*math.pi/30),0,1,5*math.cos(i*math.pi/30)),Image.BILINEAR).save(b,'JPEG',quality=88,subsampling=2);o.write(b.getvalue())
+`, f, img]);
+const { s, port } = await serve({ '/': ROOT + '/docs' }), b = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost' } : undefined, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=' + f] });
+const c = await b.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, permissions: ['camera'], serviceWorkers: 'block' }); await c.addInitScript(([W, H]) => { const g = MediaDevices.prototype.getUserMedia; MediaDevices.prototype.getUserMedia = function () { return g.call(this, { video: { width: W, height: H } }); }; }, [W, H]);
+const p = await c.newPage(), errs = [], wait = ms => p.waitForTimeout(ms), box = () => p.evaluate(() => localStorage['vitrina.bandeja']); p.on('pageerror', e => errs.push(e.message)); await p.goto(`http://localhost:${port}/vitrina/?nosw`); await p.waitForFunction(() => document.documentElement.dataset.listo === '1', null, { timeout: 30000 });
+await p.evaluate(() => { localStorage['vitrina.bandeja'] = JSON.stringify({ at: Date.now(), l: [{ key: 'w|sv03.5|150', lang: 'es', opts: ['w|sv03.5|150'], n: 2, paid: 4, cond: 'NM', sure: true }] }); return import(document.baseURI + 'vitrina/js/cambio.js').then(m => m.openTrade()); }); const was = await box(); await wait(700);
+await p.locator('.cb [data-s=get] .chipb').click(); await wait(600); await p.click('text=Escanear las que te dan'); await p.waitForSelector('.sn[data-listo="1"]', { timeout: 60000 }); ok('no enseña la bandeja pendiente ni el escáner de compra', await p.locator('.sn .tr').count() <= 1 && !await p.$('.sn button.sn-buy'));
+await p.waitForSelector('.sn .tr', { timeout: 20000 }); await wait(2500); ok('el botón habla del cambio', /^Añadir 1 al cambio/.test(await p.textContent('.sn .go:not(.sn-msg .go)')), await p.textContent('.sn .sn-act')); await p.screenshot({ path: dir + '/escanear-cambio.png' }); ok('la bandeja pendiente sigue guardada', await box() === was);
+await p.click('.sn .sn-act .go'); await wait(1300); ok('la carta está en «Te dan»', /Milotic ex/.test(await p.textContent('.cb [data-s=get]')) && !await p.$('.sn'), await p.textContent('.cb')); ok('y no en la colección', await p.evaluate(async () => (await import(document.baseURI + 'vitrina/js/store.js')).items.size) === 0); ok('bandeja intacta al salir', await box() === was);
+await p.evaluate(() => import(document.baseURI + 'vitrina/js/scan.js').then(m => m.openScan())); await wait(1500); ok('y el escáner normal la recupera', await p.locator('.sn .tr').count() >= 1 && /"n":2/.test(await box()), await box());
+ok('sin errores', !errs.length, errs.join(';')); await b.close(); s.close(); fs.rmSync(f, { force: true }); console.log(bad ? bad + ' fallos' : 'todo bien'); process.exit(bad ? 1 : 0);
