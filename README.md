@@ -19,7 +19,9 @@ PWA estática para escanear cartas de Pokémon TCG (EN / ES / JP) y ver si compe
 - `tools/build-art-map.mjs` enlaza cartas japonesas sin imagen con la misma ilustración en inglés.
 - `tests/` — `e2e.mjs` (cámara simulada), `features.mjs` (funciones), `bench-live.mjs` (varias cartas en vivo), `bench-unseen.mjs` (que no invente cartas), `editions.mjs` (idioma y edición cuando el dibujo se repite), `center.mjs` (centrado con fotos reales), `fake.mjs` (falsas simuladas), `tag.mjs` (precio pegado a la carta), `varias.mjs` (varias cartas con etiqueta a la vez), `clip.mjs` (un trozo de grabación de pantalla hace de cámara).
 
-## Vitrina (`docs/vitrina/`)
+## Kartoteca (`docs/vitrina/`)
+
+Se llamaba Vitrina: la carpeta, la base de datos y las copias conservan ese nombre para no perder lo guardado.
 
 Otra app, en `/vitrina/`: la colección propia de Pokémon y One Piece, con lo pagado, lo que vale, binders e importación desde otras apps. Los datos viven solo en el móvil (IndexedDB «vitrina»).
 

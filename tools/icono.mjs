@@ -1,0 +1,7 @@
+// Dibuja los iconos de Kartoteca: una K hecha con tres cartas. node tools/icono.mjs
+import sharp from 'sharp';
+/** La letra en un lienzo de 120: el palo y los dos brazos. `dx` la centra a ojo: entre el centro de la caja y el centro de peso (el palo pesa más). */
+export const K = ([palo, alto, bajo], dx = 3.5) => `<g transform="translate(${dx} 0)"><rect x="53" y="23" width="23" height="46" rx="6" fill="${alto}" transform="rotate(42 64.5 46)"/><rect x="53" y="51" width="23" height="46" rx="6" fill="${bajo}" transform="rotate(-42 64.5 74)"/><rect x="28" y="24" width="24" height="72" rx="6" fill="${palo}"/></g>`;
+const fondo = '<linearGradient id="bg" x1="0" y1="0" x2=".5" y2="1"><stop stop-color="#f6f1e4"/><stop offset="1" stop-color="#e3d9c0"/></linearGradient>';
+const art = (k, rx) => `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 120 120"><defs>${fondo}</defs><rect width="120" height="120" rx="${rx}" fill="url(#bg)"/><g transform="translate(60 60) scale(${k}) translate(-60 -60)">${K(['#1b2023', '#e8654f', '#2f9d8c'])}</g></svg>`;
+if (process.argv[1] === new URL(import.meta.url).pathname) for (const [f, s, k, r] of [['k-512', 512, 1, 26], ['k-192', 192, 1, 26], ['k-180', 180, 1, 0], ['k-512-mask', 512, .88, 0]]) await sharp(Buffer.from(art(k, r)), { density: 300 }).resize(s, s).png({ compressionLevel: 9 }).toFile(new URL(`../docs/vitrina/icons/${f}.png`, import.meta.url).pathname);
