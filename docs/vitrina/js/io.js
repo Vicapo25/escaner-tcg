@@ -2,7 +2,7 @@
 import { el, sheet, toast, back, buzz } from './fx.js'; import { icon } from './icons.js';
 import { items, binders, cfg, saveCfg, put, drop, putBinder, dropBinder, hist, putHist, newId, persist, kvGet, kvSet, wish, setWish, extra, saveExtra, pack } from './store.js'; import * as nube from './nube.js';
 import { sets, search, card, onlyJa, plain, normNum, snap, gameOf, LANGS, COND, worth, cardOf, ask, refresh, keysOf } from './cat.js'; import { eur, btn, press, tile, num, sum, field } from './ui.js'; import { colAll } from '../../js/db.js'; import { usdRate, testPsa } from '../../js/data.js'; import { myKey, setKey } from './grad.js';
-export const VERSION = 20;
+export const VERSION = 21;
 
 /* ---------- leer hojas ---------- */
 export function parseCSV(t) { t = t.replace(/^\ufeff/, ''); if (/^sep=.\r?\n/i.test(t)) t = t.replace(/^.*\r?\n/, ''); const head = t.split(/\r?\n/, 1)[0], sep = [',', ';', '\t', '|'].map(s => [head.split(s).length, s]).sort((a, b) => b[0] - a[0])[0][1], rows = []; let r = [], f = '', q = false; for (let i = 0; i < t.length; i++) { const c = t[i]; if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; } else if (c === '"' && f === '') q = true; else if (c === sep) { r.push(f); f = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; r.push(f); f = ''; if (r.some(x => x.trim())) rows.push(r); r = []; } else f += c; } r.push(f); if (r.some(x => x.trim())) rows.push(r); return rows; }
