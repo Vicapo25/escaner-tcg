@@ -24,6 +24,8 @@ export function since(n = 0) {
   const y = far(1); return { d: r2(ch), pct: ch / base * 100, when: day === y ? 'desde ayer' : 'desde el ' + new Date(day + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) };
 }
 export const days = () => Object.keys(hist).sort().map(d => ({ d, ...hist[d] }));
+/** De qué fechas es la curva de Inicio: los últimos 60 días apuntados o, sin historial, la aproximada. */
+export const span = D => { if (D.length < 3) return 'Último mes, aproximado'; const d = D.slice(-60)[0].d; return 'Desde el ' + new Date(d + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short', ...(d < far(300) && { year: 'numeric' }) }); };
 /** Mientras no hay historial propio: la misma colección a la media del mes, a la de la semana y a hoy. */
 export function rough() { let a = 0, b = 0, c = 0, real = 0; for (const i of items.values()) { const p = !free(i) ? null : price(i.key, i.lang, i.var), w = worth(i); if (w == null) continue; if (p?.a30 > 0) real++; a += (ok(p?.a30, w) || w) * i.qty; b += (ok(p?.a7, w) || w) * i.qty; c += w * i.qty; } return real ? [a, b, c] : null; }
 const ok = (x, v) => x > v / 4 && x < v * 4 ? x : 0;
