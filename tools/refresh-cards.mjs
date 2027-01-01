@@ -1,7 +1,7 @@
 // Colecciones nuevas, sin tocar los ficheros grandes: lo que falte en index-*.json y art-*.bin va en docs/data/nuevas.json.
 // node tools/refresh-cards.mjs [--todo]   (antes: npm ci --ignore-scripts --prefix tools)
 // Cada día mira los sets recientes o que han crecido; los lunes, o con --todo, los repasa todos por si han aparecido fotos que no había.
-import fs from 'fs'; import sharp from 'sharp'; import { SW, SH, BYTES, integral, vec, pack } from '../docs/js/art.js';
+import fs from 'fs'; import sharp from 'sharp'; import { SW, SH, BYTES, integral, vec, pack } from '../docs/js/art.js'; import { url } from './fotos.mjs';
 const D = new URL('../docs/data/', import.meta.url), file = new URL('nuevas.json', D), J = f => JSON.parse(fs.readFileSync(new URL(f, D))), API = 'https://api.tcgdex.net/v2', LANGS = ['en', 'es', 'ja'];
 const old = fs.existsSync(file) ? J('nuevas.json') : { sets: {}, skip: {}, ids: [], bin: '' }, today = new Date().toISOString().slice(0, 10), todo = process.argv.includes('--todo') || new Date().getUTCDay() === 1 || !old.at;
 const since = new Date(Date.now() - 240 * 864e5).toISOString().slice(0, 10), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -26,7 +26,7 @@ for (const l of LANGS) {
 }
 
 /* ---------- 2. huellas de las cartas que no la tienen ---------- */
-const big = J('art.json'), pos = new Map(big.sets.flatMap(([l, s, ns]) => ns.map(n => `${l}/${s}/${n}`)).map((k, i) => [k, i])), have = pos, whole = Buffer.concat(Array.from({ length: big.parts }, (_, k) => fs.readFileSync(new URL(`art-${k}.bin`, D)))), bankAt = i => whole.subarray(i * BYTES, i * BYTES + BYTES);
+const big = J('art.json'), pos = new Map(big.sets.flatMap(([l, s, ns]) => ns.map(n => `${l}/${s}/${n}`)).map((k, i) => [k, i])), mas = J('mas-art.json').sets.flatMap(([l, s, ns]) => ns.map(n => `${l}/${s}/${n}`)), have = new Set([...pos.keys(), ...mas]), fotos = J('fotos.json').s, whole = Buffer.concat(Array.from({ length: big.parts }, (_, k) => fs.readFileSync(new URL(`art-${k}.bin`, D)))), bankAt = i => whole.subarray(i * BYTES, i * BYTES + BYTES);
 const known = J('art-ja.json'), twin = {}, link = structuredClone(old.twin || {}), prints = new Map(), bin = Buffer.from(old.bin, 'base64'); let o = 0;
 for (const m of [known, link]) for (const s in m) twin[s] = { ...twin[s], ...m[s] };
 for (const [l, s, ns] of old.ids) for (const n of ns) { const k = `${l}/${s}/${n}`; if (!have.has(k)) prints.set(k, bin.subarray(o, o + BYTES)); o += BYTES; }
@@ -43,6 +43,7 @@ await pool([...all.en.values()].map(s => ['en', s]).concat([...all.ja.values()].
   const got = new Map(), take = async (c, u, src) => { const p = !got.has(c[0]) && await print(u); if (p) got.set(c[0], { p, name: c[1], src }); }, rest = () => miss.filter(c => !got.has(c[0]));
   if (s.i) await pool(miss.filter(c => c[2] !== 0), 6, c => take(c, `${s.i}/${c[0]}/low.webp`, 'propia'));
   if (l === 'en') for (const x of ['es', 'de', 'fr', 'it', 'pt']) { if (!rest().length) break; const j = await get(`${API}/${x}/sets/${encodeURIComponent(s.id)}`), m = new Map((j?.cards || []).filter(c => c.image).map(c => [c.localId, c.image])); await pool(rest(), 6, c => take(c, m.has(c[0]) && m.get(c[0]) + '/low.webp', x)); }
+  { const o = fotos[`${l}|${s.id}`]; if (o) await pool(rest(), 6, c => take(c, url(l, s.id, c[0], o[c[0]] ?? o['*']), 'fotos.json')); }   // lo que encontró tools/fotos.mjs la noche anterior
   if (rest().length && (l === 'en' || s.d >= '2024')) {
     const L = await shop(l, s), find = c => L.find(p => num(p.no) === num(c[0]) && (l === 'ja' || name(p.name) === name(c[1])));
     if (L) {                                                  // en japonés no se puede comparar el nombre: se comprueba con cartas cuyo dibujo ya se conoce en inglés

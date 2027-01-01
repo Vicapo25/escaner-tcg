@@ -14,7 +14,7 @@ const $ = id => document.getElementById(id), LS = localStorage;
 const num2 = n => n.toLocaleString('es-ES', n >= 1000 ? { maximumFractionDigits: 0, useGrouping: 'always' } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur = n => n == null ? '—' : num2(n) + ' €', corto = n => n >= 100 ? Math.round(n).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €' : eur(n);
 const st = { west: 'en', lg: null, pct: Math.min(100, Math.max(1, +LS.pct || 80)), card: null, vars: [], vi: 0, ask: '', shot: '', busy: false, track: null, res: null, skip: null, pinned: false };
 const video = $('video'), votes = new Votes();
-let track, lastPsa = ''; const VERSION = 38;
+let track, lastPsa = ''; const VERSION = 39;
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
 const FOREIGN = 'No la reconozco: acércala. ¿Es de One Piece? Toca aquí', say = t => { if ($('status').textContent !== t) { $('status').textContent = t; $('status').style.pointerEvents = t === FOREIGN ? 'auto' : ''; } };
 let tt; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2200); };
@@ -58,7 +58,7 @@ const HINT = 'Apunta a una o varias cartas';
 const small = canvas(432, 880), sx = small.getContext('2d', { willReadFrequently: true }), full = canvas(2, 2), fx = full.getContext('2d');
 const live = { ready: false, busy: false, seq: 0, tracks: new Map(), unknown: [], sent: 0, prim: null, since: 0, gone: new Map(), memo: new Map(), grid: 0 };
 let eye;
-const startEye = () => new Promise((ok, ko) => { eye = new Worker('js/eye.js', { type: 'module' }); eye.onerror = ko; eye.onmessage = ({ data: m }) => { if (m.progress) { if (!st.card) say(`Descargando índice… ${Math.round(m.progress * 100)} %`); } else if (m.ready) { live.ready = true; ok(); } else if (m.failed) ko(Error('índice')); else seen(m); }; eye.postMessage({ bank: new URL('data/art', document.baseURI).href }); });
+const startEye = () => new Promise((ok, ko) => { eye = new Worker('js/eye.js', { type: 'module' }); eye.onerror = ko; eye.onmessage = ({ data: m }) => { if (m.progress) { if (!st.card) say(`Descargando índice… ${Math.round(m.progress * 100)} %`); } else if (m.ready) { live.ready = true; ok(); } else if (m.failed) ko(Error('índice')); else seen(m); }; eye.postMessage({ bank: new URL('data/art', document.baseURI).href, more: [new URL('data/mas-art', document.baseURI).href] }); });
 /** Zona del vídeo que se ve en pantalla. */
 const view = () => { const vw = video.videoWidth, vh = video.videoHeight, k = Math.max(innerWidth / vw, innerHeight / vh), w = innerWidth / k, h = innerHeight / k; return [(vw - w) / 2, (vh - h) / 2, w, h]; };
 /* Entre respuesta y respuesta del reconocedor la imagen sigue moviéndose: aquí se mide cuánto, fotograma a fotograma, y el marco se mueve con ella. */
@@ -214,11 +214,12 @@ const own = c => c?.img && c.src === c.lang ? c.img + '/high.webp' : '';
 function prepare(t) {
   st.pr = null; if (!st.res && !st.lg) return; const P = [];
   for (const o of (st.res ? st.res.opts : [st.card]).slice(0, 5)) for (const l of o.lang === 'ja' ? ['ja'] : ['en', 'es']) { const c = byId(l, o.set, o.num), url = own(c); if (url) P.push({ c, k: o.lang === 'ja' ? 'ja' : o.set + '|' + normNum(o.num), l, url }); }
-  if (P.length < 2) return; st.pr = { P, n: 0, w: 0, base: 0, sum: new Map(), t: performance.now(), t0: performance.now(), key: P.map(p => p.url).join() };
+  const O = st.res?.opts || [], ja = o => o.lang === 'ja', lg = O.some(ja) && !O.every(ja) && O.some(o => ja(o) && !own(byId('ja', o.set, o.num))) ? { n: 0, s: 0 } : null;   // alguna japonesa sin foto que se pueda leer: el idioma lo dice el texto
+  if (P.length < 2 && !lg) return; st.pr = { P, lg, n: 0, w: 0, base: 0, sum: new Map(), t: performance.now(), t0: performance.now(), key: t.id + P.map(p => p.url).join() };
   printerOn(); printer.postMessage({ urls: P.map(p => p.url) });
 }
 function printerOn() {
-  if (!printer) { printer = new Worker('js/print-worker.js', { type: 'module' }); printer.onerror = () => { live.printing = false; st.pr = null; }; printer.onmessage = ({ data: m }) => { live.printing = false; if (m.check) { if (st.card && own(st.card) === m.check && !st.res) { (st.doubt ??= new Doubt).add(m.z); if (m.lost) st.doubt.n = 99; paint(); } return; } const R = st.pr; if (!R || m.key !== R.key) return; if (m.lost) { st.pr = null; return; } if (m.r) { R.n++; R.w = m.r.w; R.base += m.r.base; for (const [i, j, n, a, b, t] of m.r.pairs) { const x = R.sum.get(i + ',' + j) || [n, 0, 0, 0]; x[1] += a; x[2] += b; x[3] += t; R.sum.set(i + ',' + j, x); } judge(R); } }; }
+  if (!printer) { printer = new Worker('js/print-worker.js', { type: 'module' }); printer.onerror = () => { live.printing = false; st.pr = null; }; printer.onmessage = ({ data: m }) => { live.printing = false; if (m.check) { if (st.card && own(st.card) === m.check && !st.res) { (st.doubt ??= new Doubt).add(m.z); if (m.lost) st.doubt.n = 99; paint(); } return; } const R = st.pr; if (!R || m.key !== R.key) return; if (m.tongue) return spoken(R, m.tongue); if (m.lost) { st.pr = null; return; } if (m.r) { R.n++; R.w = m.r.w; R.base += m.r.base; for (const [i, j, n, a, b, t] of m.r.pairs) { const x = R.sum.get(i + ',' + j) || [n, 0, 0, 0]; x[1] += a; x[2] += b; x[3] += t; R.sum.set(i + ',' + j, x); } judge(R); } }; }
 }
 /** Mientras la comparación tenga posibilidades, el lector de texto espera: los dos a la vez se estorban. */
 const comparing = () => !!st.pr && (st.res || st.lg) && performance.now() - st.pr.t < 3500;
@@ -240,13 +241,23 @@ function sharp(now) {
 const toPrint = () => { const t = st.pr && (st.res || st.lg) && live.tracks.get(st.track); return t && !t.back && !t.miss && t.n > 1 && t.part > .6 && t; };
 function comparePrints(t) {
   if (!st.pr || t.miss || live.tracks.get(st.track) !== t) return; const w = wide(t) * full.width / innerWidth; if (w < 210) { st.pr.t = performance.now(); return; }
-  const c = cut(t, w); if (!c) return; live.printing = true; printer.postMessage({ id: t.id, key: st.pr.key, urls: st.pr.P.map(p => p.url), ...c }, [c.buf]);
+  const c = cut(t, w); if (!c) return; live.printing = true; if (st.pr.lg) { printer.postMessage({ tongue: true, key: st.pr.key, ...c }, [c.buf]); return; } printer.postMessage({ id: t.id, key: st.pr.key, urls: st.pr.P.map(p => p.url), ...c }, [c.buf]);
 }
 /** Recorte de la carta en grande para los analizadores. */
 function cut(t, w) {
   const q = px(t.quad, full), X = q.map(p => p[0]), Y = q.map(p => p[1]), m = w * .04, x0 = Math.max(0, Math.floor(Math.min(...X) - m)), y0 = Math.max(0, Math.floor(Math.min(...Y) - m)), W = Math.min(full.width, Math.ceil(Math.max(...X) + m)) - x0, H = Math.min(full.height, Math.ceil(Math.max(...Y) + m)) - y0; if (W < 100 || H < 100) return null;
   return { w: W, h: H, quad: q.map(p => [p[0] - x0, p[1] - y0]), buf: fx.getImageData(x0, y0, W, H).data.buffer };
 }
+/** Dos redes miran el nombre y el texto: ¿japonesa u occidental? Con eso claro, lo que quede (edición, inglés o español) sigue por lo de siempre. */
+function spoken(R, l) {
+  const L = R.lg, t = live.tracks.get(st.track), S = st.res; if (!L || !t || !S) return; L.n++; if (l.length) { L.k = (L.k || 0) + 1; L.s = L.s * .85 + l.reduce((a, v) => a + Math.max(-5, Math.min(5, v)), 0); }
+  if (!(Math.abs(L.s) >= (L.k > 1 ? 4 : 6))) { if (L.n > 12) { R.lg = null; if (R.P.length < 2) st.pr = null; } return; }
+  const J = L.s > 0, O = S.opts.filter(o => (o.lang === 'ja') === J); if (!O.length) { R.lg = null; return; } S.opts = O; st.jp = J; st.pr = null;
+  if (O.length > 1) { if (!O.some(o => o.key === st.card?.key)) { show(O[0], true); $('langs').dataset.auto = 'leyendo'; } if (!J) prepare(t); return; }   // entre japonesas del mismo dibujo decide el número, que lo lee readFrame
+  decided(t, O[0], S); if (st.lg) prepare(t);   // occidental: falta ver si es inglesa o española
+}
+/** Ya se sabe qué carta es. */
+function decided(t, c, S) { st.res = null; t.card = c; t.text = S.text; if (c.key !== st.card.key) show(c, true); st.jp = c.lang === 'ja'; autoLang(c, S.text); if (st.jp) remember(); label(t); paint(); }
 /** Con lo acumulado, ¿se puede decidir ya? Primero occidental o japonesa, luego la edición y al final inglés o español. */
 function judge(R) {
   const t = live.tracks.get(st.track); if (!t || !st.res && !st.lg) return; const { P, n } = R, base = R.base / n;
@@ -263,7 +274,7 @@ function judge(R) {
       const beats = (a, b) => { const T = ['en', 'es'].map(l => { const i = find(a, l), j = find(b, l); return i < 0 || j < 0 ? null : vs(i, j)?.t; }).filter(x => x != null); return T.length && Math.max(...T.map(Math.abs)) === Math.abs(Math.max(...T)) ? Math.max(...T) : -9; };
       const k = K.find(a => K.every(b => a === b || beats(a, b) >= 4)); if (!k) return; S.opts = S.opts.filter((o, i) => K[i] === k);
     }
-    const c = S.opts[0]; st.res = null; t.card = c; t.text = S.text; if (c.key !== st.card.key) show(c, true); st.jp = c.lang === 'ja'; autoLang(c, S.text); if (st.jp) remember(); label(t); paint(); if (!st.lg) return;
+    decided(t, S.opts[0], S); if (!st.lg) return;
   }
   const v = tongue(st.card.set + '|' + normNum(st.card.num)); if (!v || v.n < 3 || Math.abs(v.t) < (n > 1 ? 3.5 : 6)) return;
   const l = v.t > 0 ? 'en' : 'es'; st.lg = null; st.told = performance.now() - R.t0; $('langs').dataset.auto = 'ok'; if (l !== st.card.lang) swapLang(l); else header(); remember();

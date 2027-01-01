@@ -13,6 +13,8 @@ const flat = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toL
 /** pokemontcg.io contesta el dorso con un 404, y TCGplayer un «Image Coming Soon» que es siempre el mismo archivo: ninguno es una foto. */
 const SOON = 'c128d4ebad212c06d5a7e36a0be8ba31', URLS = { p: c => `https://images.pokemontcg.io/${c.slice(2)}.png`, t: c => `https://tcgplayer-cdn.tcgplayer.com/product/${c.slice(1)}_200w.jpg` };
 const real = async c => { for (let t = 0; t < 4; t++) { const r = await fetch(URLS[c[0]](c), { method: 'HEAD', signal: AbortSignal.timeout(20000) }).catch(() => 0); if (r && r.status < 500 && r.status !== 429) return r.ok && !r.headers.get('etag')?.includes(SOON); await wait(500 * 2 ** t); } throw Error('sin respuesta: ' + c); };
+/** La foto pequeña de una carta a partir de su código. */
+export const url = (l, set, n, v) => !v || v === '-' ? '' : v[0] === 'd' ? `https://assets.tcgdex.net/${l}/${v.slice(2)}/${n}/low.webp` : v === 'L' ? `${LIM}${set}/${set}_${String(n).replace(/^0+(?=\d)/, '')}_R_JP_SM.png` : URLS[v[0]](v);
 /** Apunta solo las que de verdad tienen foto. */
 const keep = async (L, put) => { let n = 0; await pool(L, 24, async ([l, s, c, v]) => { if (await real(v)) { put(l, s, c, v); n++; } }); return n; };
 
