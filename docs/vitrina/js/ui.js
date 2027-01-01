@@ -57,7 +57,7 @@ export const money = (v, set, ph = 'Sin apuntar') => { const i = el('input.money
 /** Ficha de la rejilla: bandera y precio sobre la carta, como una etiqueta; debajo, qué carta es. */
 export function tile(c, { count = 0, lang = '', grade = '', cond = '', dim, sub, note, up, plain: bare } = {}) {
   const p = pic(c), price = sub != null && el('span.t1', { textContent: sub }); if (count > 1) p.append(el('span.qty', { textContent: '×' + count })); if (grade) p.append(el('span.gr', { textContent: grade })); if (!bare && (lang || price)) p.append(el('span.tg', {}, lang && flag(lang), price, cond && el('i.cd.' + cond)));
-  return el('button.tile' + (dim ? '.dim' : ''), { type: 'button', data: { k: c.key }, 'aria-label': `${c.name}, ${c.setName}, ${c.label}` }, p, el('span.tn', { textContent: c.name }), c.g === 'op' && c.v ? el('span.tv', { textContent: c.v }) : '', el('span.t2', {}, el('span', { textContent: c.label }), bare ? price : note != null && el('b' + (up > 0 ? '.up' : up < 0 ? '.dn' : ''), { textContent: note })));
+  return el('button.tile' + (dim ? '.dim' : ''), { type: 'button', data: { k: c.key }, 'aria-label': `${c.name}, ${c.setName}, ${c.label}` }, p, el('span.tn', { textContent: c.name }), c.tv || c.g === 'op' && c.v ? el('span.tv', { textContent: c.tv || c.v }) : '', el('span.t2', {}, el('span', { textContent: c.label }), bare ? price : note != null && el('b' + (up > 0 ? '.up' : up < 0 ? '.dn' : ''), { textContent: note })));
 }
 
 /* ---------- gráficas ---------- */

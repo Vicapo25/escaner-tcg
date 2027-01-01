@@ -98,13 +98,15 @@ const jp = lang => lang === 'ja' || lang === 'ko' || lang === 'zh';
 /** La cifra grande es la «Tendencia» que publica Cardmarket, la misma que se ve en su web. Solo si está rota (se aparta más de la mitad de lo que de verdad se paga: tendencia, media de 7 y de 30 días) vale la cifra central de las tres, y se avisa. */
 const main = p => { const m = p?.trend || 0, t = p?.tend || m, odd = Math.max(m, t) >= 1 && m > 0 && Math.max(m / t, t / m) > 1.5; return [odd ? m : t, odd ? 1 : 0]; };
 /** Fila guardada de una versión: [versión, precio, desde, media 7 d, media 30 d, producto de Cardmarket, tendencia, media 1 d, rota, producto de TCGplayer, reverse]. */
-export const line = (key, label) => { const l = P[key]?.l; return l && (label && l.find(x => x[0] === label) || l.find(x => x[1]) || l[0]); };
+/** Nombres de versión de antes de la 19, por si una carta se guardó con ellos. */
+const OLD = { friendball: 'Friend Ball', loveball: 'Love Ball', quickball: 'Quick Ball', duskball: 'Dusk Ball', 'team-rocket': 'Team Rocket', firework: 'Reverse' }; export const ver = v => OLD[v] || v || '';
+export const line = (key, label) => { const l = P[key]?.l; return l && (label && l.find(x => ver(x[0]) === ver(label)) || l.find(x => x[1]) || l[0]); };
 /** Precio que ya se sabe, sin pedir nada: { v, low, a1, a7, a30, tend, odd, src, label } o null si no hay; undefined si aún no se ha mirado. */
 export function price(key, lang, label) {
   if (key.startsWith('op|')) { const id = key.slice(3); if (id[0] === 'c') lang = 'ja'; const r = jp(lang) ? opP.j[id] : opP.e[id]; if (r) return { v: r[0], low: r[1], a7: r[2], a30: r[3], a1: r[5] || 0, tend: r[6] || r[0], odd: !!r[6], src: (r[6] ? 'Media de ventas' : 'Tendencia') + ' de Cardmarket' + (jp(lang) ? ' · edición japonesa' : ''), at: opP.at, id: r[4] }; const u = opP.u[id]; if (jp(lang)) return null; return u && opP.usd ? { v: Math.round(u * opP.usd * 100) / 100, src: 'TCGplayer, pasado a euros', at: opP.at, usd: u } : null; }
   const x = line(key, label); if (!P[key]) return undefined; return x?.[1] || x?.[2] ? { v: x[1] || x[2], low: x[2], a7: x[3], a30: x[4], a1: x[7] || 0, tend: x[6] || x[1], odd: !!x[8], label: x[0], src: !x[1] ? 'Desde, en Cardmarket' : x[8] ? 'Media de ventas de Cardmarket' : 'Tendencia de Cardmarket', at: P[key].at, id: x[5] } : null;
 }
-export const variants = key => key.startsWith('op|') ? [] : (P[key]?.l || []).map(x => x[0]);
+export const variants = key => key.startsWith('op|') ? [] : (P[key]?.l || []).map(x => ver(x[0]));
 /** Vale lo guardado hoy; si la guía es de ayer, se vuelve a mirar cada 3 horas por si ya ha salido la nueva. */
 const fresh = r => r && r.l[0]?.length > 10 && Date.now() - r.t < (r.at && Date.now() - Date.parse(r.at) > 936e5 ? 108e5 : 72e6);
 const asking = new Map(), queue = []; let busy = 0;

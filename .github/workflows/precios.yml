@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/precios.yml', 'tools/refresh-prices.mjs', 'tools/refresh-cards.mjs', 'tools/build-op.mjs', 'tools/historial.mjs', 'tools/build-op-ja.mjs', 'tools/build-artistas.mjs', 'tools/package-lock.json']
+    paths: ['.github/workflows/precios.yml', 'tools/refresh-prices.mjs', 'tools/refresh-cards.mjs', 'tools/build-op.mjs', 'tools/historial.mjs', 'tools/build-op-ja.mjs', 'tools/build-artistas.mjs', 'tools/dex.mjs', 'tools/package-lock.json']
 permissions:
   contents: write
   pages: write
@@ -55,7 +55,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          F='docs/data/prices.json docs/data/nuevas.json docs/data/op.json docs/data/op-precios.json docs/data/op-art.json docs/data/op-art-0.bin docs/data/hist docs/data/op-fotos.json tools/op-fotos-vistas.json docs/data/artistas.json tools/artistas-op.json'
+          F='docs/data/prices.json docs/data/nuevas.json docs/data/op.json docs/data/op-precios.json docs/data/op-art.json docs/data/op-art-0.bin docs/data/hist docs/data/op-fotos.json tools/op-fotos-vistas.json docs/data/artistas.json tools/artistas-op.json docs/data/dex.json tools/especies.json'
           git add -- $F
           git diff --cached --quiet -- $F && exit 0
           git config user.name 'github-actions[bot]'

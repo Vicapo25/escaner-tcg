@@ -1,7 +1,7 @@
-// Quién ilustra cada carta: docs/data/artistas.json. Pokémon sale de TCGdex (y lo que le falta, de pokemon-tcg-data); One Piece, de Limitless.
+// Quién ilustra cada carta: docs/data/artistas.json (y qué Pokémon sale en ella, docs/data/dex.json: ver dex.mjs). Pokémon sale de TCGdex (y lo que le falta, de pokemon-tcg-data); One Piece, de Limitless.
 // Uso: node tools/build-artistas.mjs [--op carpeta con páginas de Limitless ya guardadas]
 // Limitless solo se consulta si hay cartas nuevas sin mirar, y como mucho una vez por semana: 6 páginas, una por color. Lo leído queda en tools/artistas-op.json.
-import fs from 'fs'; import os from 'os'; import path from 'path'; import { execFileSync } from 'child_process'; import { BYTES } from '../docs/js/art.js';
+import fs from 'fs'; import os from 'os'; import path from 'path'; import { execFileSync } from 'child_process'; import { BYTES } from '../docs/js/art.js'; import { saveDex, reverses } from './dex.mjs';
 const D = new URL('../docs/data/', import.meta.url), J = f => JSON.parse(fs.readFileSync(new URL(f, D), 'utf8')), T = new URL('artistas-op.json', import.meta.url), WEEK = 6048e5, DROP = process.argv.indexOf('--op') > 0 ? process.argv[process.argv.indexOf('--op') + 1] : '';
 const norm = n => String(n).toUpperCase().replace(/^0+(?=\d)/, ''), say = [];
 const tar = async (repo, dirs) => { const r = await fetch(`https://codeload.github.com/${repo}/tar.gz/HEAD`, { signal: AbortSignal.timeout(180e3) }); if (!r.ok) throw Error(`${repo}: HTTP ${r.status}`); const to = fs.mkdtempSync(path.join(os.tmpdir(), 'artistas-')), f = path.join(to, 'x.tgz'); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); execFileSync('tar', ['xzf', f, '-C', to, '--strip-components=1', '--no-same-owner', '--wildcards', ...dirs.map(d => '*/' + d)]); fs.unlinkSync(f); return to; };
@@ -9,12 +9,13 @@ const walk = (d, out = []) => { for (const e of fs.readdirSync(d, { withFileType
 
 /* ---------- 1. Pokémon ---------- */
 /** Las fichas de TCGdex son código, pero aquí solo se leen como texto. meta = Pokémon, vida y tipo: con eso se empareja una japonesa antigua con su inglesa. */
-const dex = await tar('tcgdex/cards-database', ['data/*', 'data-asia/*']), west = new Map(), east = new Map();
+const dex = await tar('tcgdex/cards-database', ['data/*', 'data-asia/*']), west = new Map(), east = new Map(), pk = new Map();
 for (const [dir, m] of [['data', west], ['data-asia', east]]) {
   const ids = new Map(); for (const f of walk(path.join(dex, dir))) { if (!f.endsWith('.ts')) continue; const set = path.dirname(f) + '.ts'; if (!fs.existsSync(set)) continue; if (!ids.has(set)) ids.set(set, fs.readFileSync(set, 'utf8').match(/\bid:\s*['"]([^'"]+)/)?.[1] || ''); const id = ids.get(set); if (!id) continue;
-    const t = fs.readFileSync(f, 'utf8'), a = t.match(/\billustrator:\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')/), x = t.match(/dexId:\s*\[([^\]]*)\]/)?.[1].replace(/[\s,]+/g, ' ').trim(); m.set(`${id}|${norm(path.basename(f, '.ts'))}`, { a: ((a?.[1] ?? a?.[2]) || '').replace(/\\(.)/g, '$1').trim(), x: x ? `${x}/${t.match(/\bhp:\s*(\d+)/)?.[1]}/${t.match(/types:\s*\[\s*["'](\w+)/)?.[1]}` : '' }); }
+    const t = fs.readFileSync(f, 'utf8'), a = t.match(/\billustrator:\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')/), x = t.match(/dexId:\s*\[([^\]]*)\]/)?.[1].replace(/[\s,]+/g, ' ').trim(); pk.set(`${m === west ? 'w' : 'ja'}|${id}|${norm(path.basename(f, '.ts'))}`, { pk: /category:\s*["']Pokemon/.test(t), d: (x || '').split(' ').map(Number).filter(Boolean), r: reverses(t) }); m.set(`${id}|${norm(path.basename(f, '.ts'))}`, { a: ((a?.[1] ?? a?.[2]) || '').replace(/\\(.)/g, '$1').trim(), x: x ? `${x}/${t.match(/\bhp:\s*(\d+)/)?.[1]}/${t.match(/types:\s*\[\s*["'](\w+)/)?.[1]}` : '' }); }
 }
 fs.rmSync(dex, { recursive: true, force: true }); if (west.size < 15e3) throw Error('TCGdex ha llegado incompleto: ' + west.size);
+await saveDex(pk, say).then(r => say.push(`Pokédex: ${r.n} cartas de ${r.especies} especies, ${r.conReverse} colecciones con reverse${r.faltan.length ? ', sin carta: ' + r.faltan.join(' ') : ''}`), e => { say.push('Pokédex (se queda la que había): ' + e.message); });
 const ptcg = await tar('PokemonTCG/pokemon-tcg-data', ['cards/en/*']).catch(e => (say.push('sin pokemon-tcg-data: ' + e.message), '')), extra = new Map();
 if (ptcg) { for (const f of walk(ptcg)) if (f.endsWith('.json')) for (const c of JSON.parse(fs.readFileSync(f, 'utf8'))) if (c.artist) extra.set(`${path.basename(f, '.json')}|${norm(c.number)}`, c.artist); fs.rmSync(ptcg, { recursive: true, force: true }); }
 /** Colecciones japonesas antiguas sin artista en TCGdex y la occidental que lleva las mismas cartas. Probado donde sí se sabe la respuesta: acierta 485 de 487. */

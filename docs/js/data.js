@@ -54,7 +54,7 @@ const esImg = (id, n) => { const s = index.es?.sets.find(x => x.id === id), c = 
 export const cardRef = (lang, set, c, src = lang) => ({ lang, src, set: set.id, setName: set.n, code: lang === 'ja' ? set.id : set.a, official: set.o, num: c[0], name: c[1], img: c[2] === 0 || !set.i ? '' : `${set.i}/${c[0]}`, ref: lang === 'ja' ? art[set.id]?.[c[0]] ? 'https://assets.tcgdex.net/en/' + art[set.id][c[0]] : '' : lang === 'en' && (c[2] === 0 || !set.i) ? esImg(set.id, c[0]) : '', key: `${lang}|${set.id}|${c[0]}` });
 export const numLabel = r => r.official && /^\d+$/.test(r.num) ? `${r.num.padStart(3, '0')}/${String(r.official).padStart(3, '0')}` : r.num;
 
-const FOIL = { pokeball: 'Poké Ball', masterball: 'Master Ball', energy: 'Energía', cosmos: 'Cosmos' };
+const FOIL = { pokeball: 'Poké Ball', masterball: 'Master Ball', energy: 'Energía', friendball: 'Friend Ball', loveball: 'Love Ball', quickball: 'Quick Ball', duskball: 'Dusk Ball', 'team-rocket': 'Team Rocket', firework: 'Reverse', cosmos: 'Cosmos' };
 const TYPE = { normal: 'Normal', 'básico': 'Normal', holo: 'Holo', reverse: 'Reverse', reversa: 'Reverse' };
 function label(v) {
   const t = TYPE[v.type] || v.type || 'Normal', st = [].concat(v.stamp || []).map(s => s === '1st-edition' ? '1.ª ed.' : s);
