@@ -14,7 +14,7 @@ const $ = id => document.getElementById(id), LS = localStorage;
 const num2 = n => n.toLocaleString('es-ES', n >= 1000 ? { maximumFractionDigits: 0, useGrouping: 'always' } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur = n => n == null ? '—' : num2(n) + ' €', corto = n => n >= 100 ? Math.round(n).toLocaleString('es-ES', { useGrouping: 'always' }) + ' €' : eur(n);
 const st = { west: 'en', lg: null, pct: Math.min(100, Math.max(1, +LS.pct || 80)), card: null, vars: [], vi: 0, ask: '', shot: '', busy: false, track: null, res: null, skip: null, pinned: false };
 const video = $('video'), votes = new Votes();
-let track, lastPsa = ''; const VERSION = 37;
+let track, lastPsa = ''; const VERSION = 38;
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
 const FOREIGN = 'No la reconozco: acércala. ¿Es de One Piece? Toca aquí', say = t => { if ($('status').textContent !== t) { $('status').textContent = t; $('status').style.pointerEvents = t === FOREIGN ? 'auto' : ''; } };
 let tt; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2200); };
@@ -465,7 +465,7 @@ async function show(c, keep) {
   const my = st.card = c; st.vars = []; st.vi = 0; st.fail = false; if (!keep) { st.ask = ''; st.read = st.tag = null; st.looks = 0; } say('');
   st.lg = null; if (!keep) { st.res = null; st.wear = st.cen = st.keep = st.doubt = null; st.front = st.track ? performance.now() : 0; } $('langs').dataset.auto = ''; header();
   $('pImg').onerror = null; $('panel').classList.toggle('man', !st.track); $('langs').classList.remove('open');
-  $('pImg').src = c.img || !st.shot && c.ref ? (c.img || c.ref) + '/low.webp' : st.shot || 'icons/icon-192.png'; $('pImg').onerror = () => { $('pImg').onerror = null; $('pImg').src = st.shot || 'icons/icon-192.png'; };
+  $('pImg').src = !c.img && c.otra ? c.otra[0] : c.img || !st.shot && c.ref ? (c.img || c.ref) + '/low.webp' : st.shot || 'icons/icon-192.png'; $('pImg').onerror = () => { $('pImg').onerror = null; $('pImg').src = st.shot || 'icons/icon-192.png'; };
   $('panel').hidden = false; st.load = true; paint();
   try { const p = await fetchPrice(c); if (st.card?.set + st.card?.num !== my.set + my.num) return; st.vars = p.variants; st.old = p.viejo && p.t; } catch { if (st.card?.set + st.card?.num !== my.set + my.num) return; st.fail = true; }
   st.load = false; paint();
@@ -593,7 +593,7 @@ $('langs').onclick = async e => {                              // corrección a 
 document.querySelectorAll('.sheet .close').forEach(b => b.onclick = () => { b.closest('.sheet').hidden = true; });
 function results(box, list) {
   box.replaceChildren(...list.map(c => {
-    const im = c.img || c.ref ? el('img', { loading: 'lazy', alt: '', src: (c.img || c.ref) + '/low.webp' }) : el('span', { className: 'ph' });
+    const im = c.img || c.otra || c.ref ? el('img', { loading: 'lazy', alt: '', src: !c.img && c.otra ? c.otra[0] : (c.img || c.ref) + '/low.webp' }) : el('span', { className: 'ph' });
     return el('button', { onclick: () => { document.querySelectorAll('.sheet').forEach(s => s.hidden = true); const f = box.id === 'chooseList' && st.pick; st.pick = null; if (!f) st.track = null; st.pinned = true; show(c, !!f); $('langs').dataset.auto = 'ok'; if (f) { f.card = c; label(f); autoLang(c, f.text); } else openPad(); } }, im, el('span', {}, c.name, el('small', { textContent: [c.setName, c.code, numLabel(c), c.lang === 'ja' ? 'JP' : 'EN/ES'].filter(Boolean).join(' · ') })));
   }));
 }

@@ -10,12 +10,17 @@ const arrange = d => { const by = new Map(); for (const s of d.sets) { s.m ??= n
 export const normNum = n => String(n).toUpperCase().replace(/^0+(?=\d)/, '');
 
 /** Colecciones y cartas aparecidas después de generar los índices grandes: las pone la tarea diaria (tools/refresh-cards.mjs). */
+/** Dónde está la foto de las cartas que TCGdex no enlaza (tools/fotos.mjs explica los códigos). */
+let fotos = {}, fotosAt; const loadFotos = () => fotosAt ??= fetch('data/fotos.json').then(r => r.json()).then(f => { fotos = f.s || {}; }).catch(() => {});
+const code = (l, set, n) => { const o = fotos[`${l}|${set}`], v = o && (o[n] ?? o['*']); return v && v !== '-' ? v : ''; };
+/** [pequeña, grande] de una foto que no es de TCGdex. */
+const outer = (v, set, n) => { if (v === 'L') { const u = `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpc/${set}/${set}_${n.replace(/^0+(?=\d)/, '')}_R_JP_`; return [u + 'SM.png', u + 'LG.png']; } const id = v.slice(1).trim(); return v[0] === 't' ? [`https://tcgplayer-cdn.tcgplayer.com/product/${id}_400w.jpg`, `https://tcgplayer-cdn.tcgplayer.com/product/${id}_in_1000x1000.jpg`] : v[0] === 'p' ? [`https://images.pokemontcg.io/${id}.png`, `https://images.pokemontcg.io/${id}_hires.png`] : null; };
 let news; const added = () => news ??= fetch('data/nuevas.json').then(r => r.json()).catch(() => ({}));
 
 export async function loadIndex(lang) {
   if (index[lang]) return index[lang];
   const d = await (await fetch(`data/index-${lang}.json`)).json(), extra = (await kvGet('extra-' + lang)) || [];
-  if (lang === 'ja') art = await fetch('data/art-ja.json').then(r => r.json()).catch(() => ({}));
+  await loadFotos(); if (lang === 'ja') art = await fetch('data/art-ja.json').then(r => r.json()).catch(() => ({}));
   if (lang === 'en') fetch('data/tcg.json').then(r => r.json()).then(f => { ids = f; }).catch(() => {});
   if (lang === 'en') await fetch('data/prices.json').then(r => r.json()).then(f => { fixed = { ...f, no: new Set(f.no) }; }).catch(() => {});
   const m = await added(); if (lang === 'ja') for (const s in m.twin) art[s] = { ...art[s], ...m.twin[s] };
@@ -50,8 +55,8 @@ export async function refreshSets(lang) {
 }
 
 const esImg = (id, n) => { const s = index.es?.sets.find(x => x.id === id), c = s?.i && s.m.get(normNum(n)); return c && c[2] !== 0 ? `${s.i}/${c[0]}` : ''; };
-/** img = imagen oficial; ref = misma ilustración en inglés, o en español, cuando falta la propia. */
-export const cardRef = (lang, set, c, src = lang) => ({ lang, src, set: set.id, setName: set.n, code: lang === 'ja' ? set.id : set.a, official: set.o, num: c[0], name: c[1], img: c[2] === 0 || !set.i ? '' : `${set.i}/${c[0]}`, ref: lang === 'ja' ? art[set.id]?.[c[0]] ? 'https://assets.tcgdex.net/en/' + art[set.id][c[0]] : '' : lang === 'en' && (c[2] === 0 || !set.i) ? esImg(set.id, c[0]) : '', key: `${lang}|${set.id}|${c[0]}` });
+/** img = imagen oficial; otra = la suya, de otra web: [pequeña, grande]; ref = misma ilustración en inglés, o en español, cuando falta la propia. */
+export const cardRef = (lang, set, c, src = lang) => { const has = c[2] !== 0 && set.i, v = has ? '' : code(lang, set.id, c[0]); return { lang, src, set: set.id, setName: set.n, code: lang === 'ja' ? set.id : set.a, official: set.o, num: c[0], name: c[1], img: has ? `${set.i}/${c[0]}` : v[0] === 'd' ? `https://assets.tcgdex.net/${lang}/${v.slice(2)}/${c[0]}` : '', otra: v && v[0] !== 'd' ? outer(v, set.id, c[0]) : null, ref: lang === 'ja' ? art[set.id]?.[c[0]] ? 'https://assets.tcgdex.net/en/' + art[set.id][c[0]] : '' : lang === 'en' && (c[2] === 0 || !set.i) ? esImg(set.id, c[0]) : '', key: `${lang}|${set.id}|${c[0]}` }; };
 export const numLabel = r => r.official && /^\d+$/.test(r.num) ? `${r.num.padStart(3, '0')}/${String(r.official).padStart(3, '0')}` : r.num;
 
 const FOIL = { pokeball: 'Poké Ball', masterball: 'Master Ball', energy: 'Energía', friendball: 'Friend Ball', loveball: 'Love Ball', quickball: 'Quick Ball', duskball: 'Dusk Ball', 'team-rocket': 'Team Rocket', firework: 'Reverse', cosmos: 'Cosmos' };
