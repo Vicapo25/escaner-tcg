@@ -51,7 +51,7 @@ export function seg(opts, get, set) {
   const paint = () => { const k = Math.max(0, opts.findIndex(o => o[0] === get())); row.style.setProperty('--n', opts.length); pill.style.transform = `translate3d(${k * 100}%,0,0)`; bs.forEach((b, i) => { b.classList.toggle('on', i === k); b.setAttribute('aria-pressed', i === k); }); }; paint(); row.paint = paint; return row;
 }
 export function stepper(get, set, min = 0) { const n = el('b', { textContent: get() }), go = d => { const v = Math.max(min, get() + d); if (v === get()) return; set(v); n.textContent = v; n.animate([{ transform: `translateY(${d * 9}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 150, easing: 'cubic-bezier(.23,1,.32,1)' }); }; return el('div.step.nodrag', {}, btn('minus', 'Quitar una', () => go(-1)), n, btn('plus', 'Añadir una', () => go(1))); }
-export const field = (label, input, hint) => el('label.fld', {}, el('span', { textContent: label }), input, hint && el('small', { textContent: hint }));
+export const field = (label, input, hint) => el((input.matches('input,textarea,select') ? 'label' : 'div') + '.fld', {}, el('span', { textContent: label }), input, hint && el('small', { textContent: hint }));
 export const money = (v, set, ph = 'Sin apuntar') => { const i = el('input.money', { type: 'text', inputMode: 'decimal', placeholder: ph, value: v == null ? '' : nf(v, 2), enterKeyHint: 'done' }); i.onfocus = () => i.select(); i.onchange = () => { const n = num(i.value); set(n != null && n >= 0 ? n : null); i.value = n != null && n >= 0 ? nf(n, 2) : ''; }; i.onkeydown = e => { if (e.key === 'Enter') i.blur(); }; return i; };
 
 /** Ficha de la rejilla: bandera y precio sobre la carta, como una etiqueta; debajo, qué carta es. */

@@ -177,3 +177,4 @@ h1{font:700 31px/1.1 var(--cif);letter-spacing:-.015em}h2{font:700 23px/1.2 var(
 .nube{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}.nube h3{margin:6px 6px -2px;font-size:16px}.nube .pie:empty{display:none}.pie.mal{color:var(--dn)}.lk.solo-t{justify-self:center;min-height:44px}.li:disabled{opacity:.5}
 .nube .go{justify-self:center}
 .lisa .li+.li::before{left:16px}
+.wtop{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}.wtop[hidden]{display:none}.wl{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}.otras.deseos .count{padding-bottom:2px;gap:12px}.otras.deseos .wi+.grid{padding-top:4px}

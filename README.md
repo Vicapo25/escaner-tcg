@@ -41,7 +41,7 @@ Otra app, en `/vitrina/`: la colección propia de Pokémon y One Piece, con lo p
 - El botón de arriba del escáner abre el de compra (`../?vitrina`), que enseña cómo volver. La bandeja sin guardar aguanta la salida (`localStorage['vitrina.bandeja']`, 12 h).
 - «Revisar estado» (`check.js`): usa los analizadores del escáner (`wear`, `center`, `fake`) y la cámara de `cam.js`. Prueba: `node tests/revisar.mjs <frontal> <dorso.png> <l,t,r,b> <clave> <salida.png>`.
 - Copia automática (`nube.js`): opcional. Sube la colección a un repositorio privado (`kartoteca-copia`) de la cuenta de GitHub de cada persona, con su propia llave limitada a ese repositorio (`localStorage.nube`; nunca va en las copias). No escribe si el repositorio es público, si otro móvil ha dejado una versión más nueva o si el navegador ha borrado los datos (`cfg.id` cambia): se para y pregunta. Las versiones anteriores son el historial de git.
-- Pruebas: `node tests/vitrina.mjs basico|inicio|binders|traer|dinero|mercado|artistas|escaner|nube|muchas`, `tests/convivir.mjs` (las dos apps sin pisarse) y `tests/juegos.mjs` (que el reconocedor no mezcle juegos).
+- Pruebas: `node tests/vitrina.mjs basico|inicio|binders|traer|dinero|mercado|artistas|escaner|deseos|nube|muchas`, `tests/convivir.mjs` (las dos apps sin pisarse) y `tests/juegos.mjs` (que el reconocedor no mezcle juegos).
 - Al cambiar algo suyo, sube `V` en `docs/vitrina/sw.js`; si es de lo compartido, sube las dos.
 
 Al cambiar algo en `docs/`, sube `V` en `docs/sw.js` para que los móviles reciban la versión nueva.
