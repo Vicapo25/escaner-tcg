@@ -37,7 +37,9 @@ function artistRow([name, n]) { const K = byArtist(name), c = [0, 1, 2].map(i =>
 /** Rejilla que va llegando al bajar: set(lista) la empieza de nuevo. */
 export function feed(body, make, { cls = 'g3', n = 60 } = {}) {
   const grid = el('div.grid.' + cls), more = el('div', { style: { height: '1px' } }); let rest = []; const add = () => { const f = document.createDocumentFragment(), c = make(); for (const x of rest.splice(0, n)) f.append(c(x)); grid.append(f); };
-  new IntersectionObserver(l => { if (l.some(e => e.isIntersecting)) while (rest.length && more.getBoundingClientRect().top < innerHeight * 2) add(); }, { root: body, rootMargin: '900px' }).observe(more); watch(grid); return { grid, more, set(l) { rest = [...l]; grid.replaceChildren(); add(); } };
+  /* El aviso solo salta al cruzar el límite: tras cada tanda se vuelve a pedir, o la lista se queda a medias si el final no llegó a salir de él. */
+  const eye = new IntersectionObserver(l => { if (rest.length && l.at(-1).isIntersecting) { add(); look(); } }, { root: body, rootMargin: '1400px' }), look = () => { eye.unobserve(more); if (rest.length) eye.observe(more); };
+  watch(grid); return { grid, more, set(l) { rest = [...l]; grid.replaceChildren(); add(); look(); } };
 }
 /** Todo lo que ha ilustrado un artista, en los dos juegos. */
 export function openArtist(name) {
