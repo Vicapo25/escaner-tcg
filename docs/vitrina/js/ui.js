@@ -1,5 +1,5 @@
 // Piezas comunes: dinero, foto de carta, fichas de rejilla, interruptores y la gráfica.
-import { el, svg, clamp, buzz, push, back, leave, calm, DRAWER } from './fx.js'; import { icon } from './icons.js'; import { cfg, items, onChange, extra } from './store.js'; import { worth, price, LANGS } from './cat.js';
+import { el, svg, clamp, buzz, push, back, leave, calm, DRAWER } from './fx.js'; import { icon } from './icons.js'; import { cfg, items, onChange, extra } from './store.js'; import { worth, price, LANGS, COND } from './cat.js';
 const nf = (n, d) => n.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always' });
 export const eur = (n, short) => n == null ? 'Sin precio' : nf(n, short && Math.abs(n) >= 100 || Math.abs(n) >= 10000 ? 0 : 2) + ' €';
 export const signed = n => (n < 0 ? '−' : '+') + eur(Math.abs(n), true), pct = n => (n < 0 ? '−' : '+') + nf(Math.abs(n), Math.abs(n) < 10 ? 1 : 0) + ' %';
@@ -12,6 +12,13 @@ export function num(t) { t = String(t ?? '').replace(/[^\d.,-]/g, ''); if (!/\d/
     v: lo que vale todo · paid: todo lo pagado. La ganancia compara solo las copias con las dos cosas: base (pagado) → now (valen hoy). free: copias sin lo pagado apuntado. */
 export const sum = l => { const s = { v: 0, paid: 0, base: 0, now: 0, gain: 0, n: 0, none: 0, free: 0, both: 0, gift: 0 }, O = new Map(); for (const i of l) { const w = worth(i), q = i.qty; s.n += q; if (w == null) s.none += q; else s.v += w * q; const o = i.op && extra.opens.find(x => x.id === i.op); if (o) { const z = O.get(o) || { n: 0, q: 0, v: 0 }; z.n++; z.q += q; z.v += (w || 0) * q; O.set(o, z); continue; } if (i.gift) { s.gift += q; continue; } if (i.paid == null) { s.free += q; continue; } s.paid += i.paid * q; if (w != null) { s.base += i.paid * q; s.now += w * q; s.both += q; } }
   for (const [o, z] of O) { if (o.paid == null || z.n < [...items.values()].filter(i => i.op === o.id).length) continue; s.paid += o.paid; s.base += o.paid; s.now += z.v; s.both += z.q; } s.gain = s.now - s.base; s.has = s.both > 0; s.pct = s.base > 0 ? s.gain / s.base * 100 : null; return s; };
+let boxes = null, some = false; onChange(() => { boxes = null; }); const boxSum = () => { if (!boxes) { some = extra.opens.some(o => o.paid != null) || [...items.values()].some(i => i.paid > 0); boxes = new Map(extra.opens.map(o => [o.id, { o, n: 0, v: 0 }])); for (const i of items.values()) { const z = boxes.get(i.op); if (z) { z.n++; z.v += (worth(i) || 0) * i.qty; } } queueMicrotask(() => { boxes = null; }); } return boxes; };
+/** Los siete estados de Cardmarket, todos a la vista. */
+export const conds = (get, set) => { const c = chips(Object.entries(COND), get, set); c.classList.add('varias'); return c; };
+/** ¿Apunta lo que paga? Solo entonces se echa en falta: en una colección importada sin precios sería ruido. */
+export const noted = () => { boxSum(); return some; };
+/** Cómo va una copia frente a lo que costó. Comprada: su diferencia. De una caja: la de la caja entera, que es lo que se pagó; solo es también la de la carta si no salió ninguna más. */
+export function standing(i, w = worth(i)) { const z = i.op && boxSum().get(i.op); if (z) { const g = z.o.paid == null ? null : z.v - z.o.paid; return { box: z.o, all: g, n: z.n, g: z.n === 1 && w != null ? g : null, base: z.o.paid }; } return { gift: !!i.gift, g: !i.gift && i.paid != null && w != null ? (w - i.paid) * i.qty : null, base: i.paid == null ? null : i.paid * i.qty }; }
 /** «+65,70 € · +131 %». Lo regalado no tiene porcentaje. */
 export const gains = (g, base) => signed(g) + (base > 0 ? ' · ' + pct(g / base * 100) : '');
 
@@ -55,9 +62,9 @@ export const field = (label, input, hint) => el((input.matches('input,textarea,s
 export const money = (v, set, ph = 'Sin apuntar') => { const i = el('input.money', { type: 'text', inputMode: 'decimal', placeholder: ph, value: v == null ? '' : nf(v, 2), enterKeyHint: 'done' }); i.onfocus = () => i.select(); i.onchange = () => { const n = num(i.value); set(n != null && n >= 0 ? n : null); i.value = n != null && n >= 0 ? nf(n, 2) : ''; }; i.onkeydown = e => { if (e.key === 'Enter') i.blur(); }; return i; };
 
 /** Ficha de la rejilla: bandera y precio sobre la carta, como una etiqueta; debajo, qué carta es. */
-export function tile(c, { count = 0, lang = '', grade = '', cond = '', dim, sub, note, up, plain: bare } = {}) {
+export function tile(c, { count = 0, lang = '', grade = '', cond = '', dim, sub, note, up, box, plain: bare } = {}) {
   const p = pic(c), price = sub != null && el('span.t1', { textContent: sub }); if (count > 1) p.append(el('span.qty', { textContent: '×' + count })); if (grade) p.append(el('span.gr', { textContent: grade })); if (!bare && (lang || price)) p.append(el('span.tg', {}, lang && flag(lang), price, cond && el('i.cd.' + cond)));
-  return el('button.tile' + (dim ? '.dim' : ''), { type: 'button', data: { k: c.key }, 'aria-label': `${c.name}, ${c.setName}, ${c.label}` }, p, el('span.tn', { textContent: c.name }), c.tv || c.g === 'op' && c.v ? el('span.tv', { textContent: c.tv || c.v }) : '', el('span.t2', {}, el('span', { textContent: c.label }), bare ? price : note != null && el('b' + (up > 0 ? '.up' : up < 0 ? '.dn' : ''), { textContent: note })));
+  return el('button.tile' + (dim ? '.dim' : ''), { type: 'button', data: { k: c.key }, 'aria-label': `${c.name}, ${c.setName}, ${c.label}` }, p, el('span.tn', { textContent: c.name }), c.tv || c.g === 'op' && c.v ? el('span.tv', { textContent: c.tv || c.v }) : '', el('span.t2', {}, el('span', { textContent: c.label }), bare ? price : (note != null || box) && el('b' + (up > 0 ? '.up' : up < 0 ? '.dn' : '.gris') + (box ? '.bx' : ''), { innerHTML: box ? icon('box', 13) : '' }, note ?? '')));
 }
 
 /* ---------- gráficas ---------- */

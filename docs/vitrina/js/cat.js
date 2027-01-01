@@ -2,7 +2,7 @@
 import { loadIndex, getIndex, byId, fetchPrice, normNum, numLabel, jaTwins, usdRate } from '../../js/data.js';
 import { kvGet, kvSet, items, emit, extra } from './store.js'; import { gradeWorth, refreshGraded } from './grad.js';
 export const LANGS = { es: 'Español', en: 'Inglés', ja: 'Japonés', fr: 'Francés', de: 'Alemán', it: 'Italiano', pt: 'Portugués', ko: 'Coreano', zh: 'Chino' };
-export const COND = { M: 'Perfecta', NM: 'Casi nueva', EX: 'Excelente', GD: 'Buena', LP: 'Algo jugada', PL: 'Jugada', PO: 'Muy gastada' };
+export const COND = { M: 'Mint', NM: 'Near Mint', EX: 'Excellent', GD: 'Good', LP: 'Light Played', PL: 'Played', PO: 'Poor' };
 export const GAME = { pk: 'Pokémon', op: 'One Piece' };
 export const plain = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’´`.]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const tint = { Red: '#a3262b', Green: '#1f7a4d', Blue: '#22609e', Purple: '#6a3d92', Black: '#3b3d45', Yellow: '#a88416' };
