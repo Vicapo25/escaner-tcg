@@ -1,7 +1,7 @@
 // Inicio: de un vistazo, lo que vale, lo que se mueve, tu binder y tus mejores cartas. Y la página del valor.
 import { el, odometer, buzz, svg } from './fx.js'; import { icon } from './icons.js';
 import { state, WHY, stuck } from './nube.js'; import { openTrade, pending } from './cambio.js'; import { dexBtn } from './dex.js'; import { items, binders, cfg, saveCfg, wish, onChange, extra, saveExtra } from './store.js'; import { cardOf, card, worth, price, how, gameOf, sets, owned } from './cat.js';
-import { eur, full, standing, noted, signed, pct, gains, secret, sum, tile, btn, press, pic, chart, spark, seg, delta, head, fan, page, live, flag, tag } from './ui.js'; import { openCard } from './card.js'; import { openBinder, book3, stats, loose, recent, newBinder } from './binder.js'; import { settings, bringScanner } from './io.js'; import { setTile, openSet } from './browse.js'; import { since, days, rough, movers, drift, span } from './past.js'; import { rung } from './market.js'; import { openings, openStats, openOf } from './opens.js';
+import { eur, full, standing, signed, pct, gains, secret, sum, tile, btn, press, pic, chart, spark, seg, delta, head, fan, page, live, flag, tag } from './ui.js'; import { openCard } from './card.js'; import { openBinder, book3, stats, loose, recent, newBinder } from './binder.js'; import { settings, bringScanner } from './io.js'; import { setTile, openSet } from './browse.js'; import { since, days, rough, movers, drift, span } from './past.js'; import { rung } from './market.js'; import { openings, openStats, openOf } from './opens.js';
 export const goTo = (tab, more) => dispatchEvent(new CustomEvent('ir', { detail: tab, more }));
 export const seeCol = f => dispatchEvent(new CustomEvent('ver', { detail: f }));
 const S = (n, a, b) => `${n.toLocaleString('es-ES')} ${n === 1 ? a : b}`;
@@ -9,7 +9,7 @@ const S = (n, a, b) => `${n.toLocaleString('es-ES')} ${n === 1 ? a : b}`;
 export function mySets() { const have = new Map(); for (const k of owned().keys()) { const c = card(k); if (c) { const id = c.ed + '|' + c.set; have.set(id, (have.get(id) || 0) + 1); } } return ['pk', 'op'].flatMap(sets).filter(s => have.has(s.ed + '|' + s.id)).map(s => ({ s, n: have.get(s.ed + '|' + s.id) })).sort((a, b) => (b.n > 2) - (a.n > 2) || b.n / b.s.n - a.n / a.s.n || b.n - a.n); }
 export const byWorth = () => [...items.values()].map(i => ({ i, w: worth(i) })).filter(x => x.w != null).sort((a, b) => b.w - a.w);
 /** Ficha de una carta tuya, igual en Inicio y en Colección. */
-export function mineTile(i, c = cardOf(i), w = worth(i)) { const s = standing(i, w), g = s.box ? s.all : s.g; return tile(c, { count: i.qty, lang: i.lang, grade: i.grade, cond: i.cond, sub: w == null ? '—' : secret(eur(w, true)), note: cfg.hide ? null : g != null ? s.box ? (g < 0 ? '−' : '+') + Math.abs(Math.round(g)).toLocaleString('es-ES') + ' €' : signed(g) : s.box ? null : s.gift ? 'Regalo' : i.paid == null && noted() ? '¿Pagado?' : null, box: !!s.box && !cfg.hide, up: g || 0 }); }
+export function mineTile(i, c = cardOf(i), w = worth(i)) { const s = standing(i, w), g = s.box ? s.all : s.g; return tile(c, { count: i.qty, lang: i.lang, grade: i.grade, cond: i.cond, sub: w == null ? '—' : secret(eur(w, true)), note: cfg.hide ? null : g != null ? s.box ? (g < 0 ? '−' : '+') + Math.abs(Math.round(g)).toLocaleString('es-ES') + ' €' : signed(g) : s.box ? null : s.gift ? 'Regalo' : null, box: !!s.box && !cfg.hide, up: g || 0 }); }
 
 /** Panel que se desliza de lado, con sus puntos. */
 function carousel() {
