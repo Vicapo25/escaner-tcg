@@ -1,6 +1,6 @@
 // Datos de cartas y precios. Única fuente: TCGdex (gratis, sin clave, CORS abierto),
 // que republica la guía de precios diaria de Cardmarket. Lo que le falta o tiene cruzado va en data/prices.json (tools/build-prices.mjs).
-import { kvGet, kvSet } from './db.js';
+import { kvGet, kvSet } from './db.js'; import { outer, copies, logo } from './fotos.js';
 export const API = 'https://api.tcgdex.net/v2';
 export const LANGS = ['en', 'es', 'ja'];
 export const LANG_LABEL = { en: 'EN', es: 'ES', ja: 'JP' };
@@ -13,14 +13,29 @@ export const normNum = n => String(n).toUpperCase().replace(/^0+(?=\d)/, '');
 /** Dónde está la foto de las cartas que TCGdex no enlaza (tools/fotos.mjs explica los códigos). */
 let fotos = {}, fotosAt; const loadFotos = () => fotosAt ??= fetch('data/fotos.json').then(r => r.json()).then(f => { fotos = f.s || {}; }).catch(() => {});
 const code = (l, set, n) => { const o = fotos[`${l}|${set}`], v = o && (o[n] ?? o['*']); return v && v !== '-' ? v : ''; };
-/** [pequeña, grande] de una foto que no es de TCGdex. */
-const outer = (v, set, n) => { if (v === 'L') { const u = `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpc/${set}/${set}_${n.replace(/^0+(?=\d)/, '')}_R_JP_`; return [u + 'SM.png', u + 'LG.png']; } const id = v.slice(1).trim(); return v[0] === 't' ? [`https://tcgplayer-cdn.tcgplayer.com/product/${id}_400w.jpg`, `https://tcgplayer-cdn.tcgplayer.com/product/${id}_in_1000x1000.jpg`] : v[0] === 'p' ? [`https://images.pokemontcg.io/${id}.png`, `https://images.pokemontcg.io/${id}_hires.png`] : null; };
+/* La copia de respaldo de cada foto, para cuando TCGdex no responde */
+let spare = null; const loadSpare = () => spare ??= fetch('data/respaldo.json').then(r => r.json()).then(b => spare = b).catch(() => { spare = null; }), moved = new Map();
+export const spares = () => spare?.s ? spare : loadSpare();
+/** La dirección que sirve ahora mismo para una foto: la suya, o su copia si ya se ha visto que la suya no responde. */
+export const working = u => moved.get(u) || u;
+const TCGDEX = /^https:\/\/assets\.tcgdex\.net\/(\w+)\/[^/]+\/([^/]+)\/(?:([^/]+)\/(low|high)|logo)\.webp/;
+/** Una foto de TCGdex que no ha llegado: pone su copia en otro sitio, o la siguiente si esa tampoco. Primero en su idioma; una española sin copia, con la inglesa. false = no queda ninguna. */
+export function rescue(im) {
+  if (!im.copias) {
+    const m = TCGDEX.exec(im.src); if (!m || !spare?.s) return false; const [, l, set, n, size] = m, big = size === 'high', from = im.src, tw = l === 'ja' && art[set]?.[n]?.split('/');
+    im.copias = n ? [...copies(spare, l, set, n).map(x => [x[+big], l]), ...(l === 'es' ? copies(spare, 'en', set, n) : tw ? copies(spare, 'en', tw[1], tw[2]) : []).map(x => [x[+big], 'en'])] : l === 'ja' ? [] : [logo(spare, set)].filter(Boolean).map(u => [u, l]);
+    im.addEventListener('load', () => { moved.set(from, im.src); if (moved.size > 3000) moved.delete(moved.keys().next().value); }, { once: true }); im.propia = l;
+  }
+  const c = im.copias.shift(); if (!c) return false; im.removeAttribute('crossorigin'); im.referrerPolicy = 'no-referrer'; im.src = c[0]; if (c[1] !== im.propia) im.dispatchEvent(new CustomEvent('otra-edicion', { bubbles: true })); return true;
+}
+/** Vale para toda la página: cualquier foto de TCGdex que falle se cambia sola, y quien la pintó no se entera salvo que no quede ninguna. */
+export const guard = () => document.addEventListener('error', e => { if (e.target.tagName === 'IMG' && rescue(e.target)) e.stopImmediatePropagation(); }, true);
 let news; const added = () => news ??= fetch('data/nuevas.json').then(r => r.json()).catch(() => ({}));
 
 export async function loadIndex(lang) {
   if (index[lang]) return index[lang];
   const d = await (await fetch(`data/index-${lang}.json`)).json(), extra = (await kvGet('extra-' + lang)) || [];
-  await loadFotos(); if (lang === 'ja') art = await fetch('data/art-ja.json').then(r => r.json()).catch(() => ({}));
+  loadSpare(); await loadFotos(); if (lang === 'ja') art = await fetch('data/art-ja.json').then(r => r.json()).catch(() => ({}));
   if (lang === 'en') fetch('data/tcg.json').then(r => r.json()).then(f => { ids = f; }).catch(() => {});
   if (lang === 'en') await fetch('data/prices.json').then(r => r.json()).then(f => { fixed = { ...f, no: new Set(f.no) }; }).catch(() => {});
   const m = await added(); if (lang === 'ja') for (const s in m.twin) art[s] = { ...art[s], ...m.twin[s] };

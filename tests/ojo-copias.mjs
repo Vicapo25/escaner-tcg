@@ -1,9 +1,9 @@
 // Cuántas copias cuenta el reconocedor al pasear por un álbum, sin depender de lo rápida que sea la máquina. node tests/ojo-copias.mjs [escena,…|-] [ritmo,…] [-v]
 // ritmo: fotogramas por segundo; t1, t2…: a tirones, de 60 a 700 ms entre uno y otro, cada número con su reparto. Ahí lo normal es que falte alguna copia; lo que no puede es inventarlas
-import { chromium, serve, ROOT } from './lib.mjs';
+import { chromium, serve, ROOT, suplente } from './lib.mjs';
 import { S, pintor } from './album.mjs';
 const [pick, rate] = process.argv.slice(2), v = process.argv.includes('-v'), names = pick && pick !== '-' ? pick.split(',') : Object.keys(S).filter(n => n !== 'pagina'), R = (rate && rate !== '-v' ? rate : '15,8,5').split(','), { s, port } = await serve({ '/': ROOT + '/docs', '/tests/': ROOT + '/tests' });
-const b = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost' } : undefined }), p = await b.newPage(); p.on('console', m => /^ /.test(m.text()) && console.log(m.text())); p.on('pageerror', e => console.log('ERR', e.message)); await p.goto(`http://localhost:${port}/tests/bench.html`); await p.evaluate(`window.pintor = ${pintor}`); let bad = 0;
+const b = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost' } : undefined }), p = await b.newPage(); await suplente(p.context()); p.on('console', m => /^ /.test(m.text()) && console.log(m.text())); p.on('pageerror', e => console.log('ERR', e.message)); await p.goto(`http://localhost:${port}/tests/bench.html`); await p.evaluate(`window.pintor = ${pintor}`); let bad = 0;
 await p.evaluate(async () => { const w = window.ojo = new Worker('/js/eye.js', { type: 'module' }); window.ask = (m, t) => new Promise(ok => { w.onmessage = e => e.data.progress || ok(e.data); w.postMessage(m, t || []); }); await ask({ bank: '/data/art', more: ['/data/mas-art'] }); const imgs = { dorso: location.origin + '/data/dorso.webp' }; for (const l of ['en', 'ja', 'es']) for (const q of (await (await fetch(`/data/index-${l}.json`)).json()).sets) if (q.i) imgs[l + '/' + q.id] = q.i; w.postMessage({ imgs }); });
 for (const n of names) for (const fps of R) {
   const r = await p.evaluate(async ([E, fps, v]) => {

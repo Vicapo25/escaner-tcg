@@ -1,6 +1,7 @@
 // Worker: recibe fotogramas pequeños y devuelve las cartas que ve, ya identificadas y seguidas.
 import { SW, SH, backId, loadBank, integral, findArt, fit, one, twins, across, idOf, artSim, sure } from './art.js';
 import { findQuads, warp, homography, at, center, dist } from './see.js';
+import { readable } from './fotos.js';
 import { align, grays, template, templateFrom, TW, TH } from './align.js';
 
 const OK = .62, GAP = .09, ART = .8, KEEP = .5;                // parecido mínimo, ventaja sobre la siguiente ilustración, interior del dibujo, y para seguirla (ver también sure)
@@ -30,7 +31,7 @@ function identify(F, q, wide, hole, tries = failed(q)?.n || 0) {
 const same = (a, b) => { const s = big(a); return dist(center(a), center(b)) < s * .4 && big(b) / s > .6 && big(b) / s < 1.6; };
 
 /* Fotos de catálogo: confirman las cartas dudosas (reflejos, funda, sombra) y permiten seguirlas de cerca. Se piden solo cuando hacen falta. */
-let hint = -1, hintUrl = '', imgs = {}, asked = [], fresh = 0; const refs = new Map();
+let hint = -1, hintUrl = '', imgs = {}, spare = null, asked = [], fresh = 0; const refs = new Map();
 async function load(id, urls) {
   for (const u of urls) try { const f = await fetch(u); if (!f.ok) continue; const b = await createImageBitmap(await f.blob()), c = new OffscreenCanvas(TW, TH), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, TW, TH); return refs.set(id, template(x.getImageData(0, 0, TW, TH).data)); } catch { /* sin red o sin foto */ }
   refs.set(id, null); setTimeout(() => refs.delete(id), 30000);
@@ -38,7 +39,7 @@ async function load(id, urls) {
 /** Referencia de una carta: null si no hay, undefined si está de camino. */
 function ref(i, cap = 240) {
   const [l, s, n] = idOf(i), id = l + '/' + s + '/' + n; if (refs.has(id)) return refs.get(id); if (typeof OffscreenCanvas === 'undefined') return null;
-  const urls = l === 'dorso' ? [imgs['dorso' + s]].filter(Boolean) : [imgs[l + '/' + s], l === 'en' && imgs['es/' + s]].filter(Boolean).map(b => `${b}/${n}/low.webp`), now = performance.now(); if (!urls.length) return null;
+  const urls = l === 'dorso' ? [imgs['dorso' + s]].filter(Boolean) : [imgs[l + '/' + s], l === 'en' && imgs['es/' + s]].filter(Boolean).map(b => `${b}/${n}/low.webp`).concat(readable(spare, l, s, n)?.[0] || []), now = performance.now(); if (!urls.length) return null;
   asked = asked.filter(t => now - t < 60000); if (l !== 'dorso') { if (asked.length >= cap) return null; if (fresh >= 8) return undefined; fresh++; asked.push(now); } refs.set(id, undefined); load(id, urls); return undefined;   // tope por minuto (cap): que apuntar a cualquier cosa no gaste datos
 }
 const gray = F => F.L ??= grays(F);
@@ -237,7 +238,7 @@ function report(F, unknown, t0, t1) {
 }
 onmessage = async ({ data: m }) => {
   if (m.bank) { try { postMessage({ ready: await loadBank(m.bank, p => postMessage({ progress: p }), m.more) }); } catch { postMessage({ failed: true }); } return; }
-  if (m.imgs) { imgs = m.imgs; return; }
+  if (m.imgs) { imgs = m.imgs; return; } if (m.spare) { spare = m.spare; return; }   // spare: dónde hay copia si TCGdex no responde
   if ('hint' in m) { hint = m.hint ? find(m.hint) : -1; if (hintUrl !== (m.url || '')) { hintUrl = m.url || ''; refs.delete('ficha'); if (hintUrl) load('ficha', [hintUrl]); } return; }
   if (m.reset) { tracks = []; tried = []; lost = []; hopes = []; spots = []; before = pace = null; return; }
   clock = m.t ?? performance.now(); try { postMessage({ seq: m.seq, ...frame({ d: new Uint8ClampedArray(m.buf), w: m.w, h: m.h }, m.max || 3, m.move || (m.pairs ? null : [0, 0]), m.pairs) }); } catch (e) { postMessage({ seq: m.seq, cards: [], unknown: [], error: String(e) }); }

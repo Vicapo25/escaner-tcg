@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/precios.yml', 'tools/refresh-prices.mjs', 'tools/refresh-cards.mjs', 'tools/build-op.mjs', 'tools/historial.mjs', 'tools/build-op-ja.mjs', 'tools/build-op-sets-ja.mjs', 'tools/build-artistas.mjs', 'tools/dex.mjs', 'tools/fotos.mjs', 'tools/build-productos.mjs', 'tools/package-lock.json']
+    paths: ['.github/workflows/precios.yml', 'tools/refresh-prices.mjs', 'tools/refresh-cards.mjs', 'tools/build-op.mjs', 'tools/historial.mjs', 'tools/build-op-ja.mjs', 'tools/build-op-sets-ja.mjs', 'tools/build-artistas.mjs', 'tools/dex.mjs', 'tools/fotos.mjs', 'tools/respaldo.mjs', 'tools/build-productos.mjs', 'tools/package-lock.json']
 permissions:
   contents: write
   pages: write
@@ -56,6 +56,12 @@ jobs:
         continue-on-error: true
         shell: bash
         run: node tools/fotos.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      # dónde está la copia de cada foto por si TCGdex se cae; si falla, sigue el mapa que ya había
+      - name: Copia de respaldo de las fotos
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: node tools/respaldo.mjs | tee -a "$GITHUB_STEP_SUMMARY"
       # nombres de las cajas, sobres y latas que se pueden abrir
       - name: Productos
         if: always()
@@ -73,7 +79,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          F='docs/data/prices.json docs/data/nuevas.json docs/data/op.json docs/data/op-precios.json docs/data/op-art.json docs/data/op-art-0.bin docs/data/hist docs/data/op-fotos.json docs/data/op-ja.json tools/op-fotos-vistas.json docs/data/artistas.json tools/artistas-op.json docs/data/dex.json docs/data/productos.json docs/data/fotos.json tools/especies.json'
+          F='docs/data/prices.json docs/data/nuevas.json docs/data/op.json docs/data/op-precios.json docs/data/op-art.json docs/data/op-art-0.bin docs/data/hist docs/data/op-fotos.json docs/data/op-ja.json tools/op-fotos-vistas.json docs/data/artistas.json tools/artistas-op.json docs/data/dex.json docs/data/productos.json docs/data/fotos.json docs/data/respaldo.json tools/especies.json'
           git add -- $F
           git diff --cached --quiet -- $F && exit 0
           git config user.name 'github-actions[bot]'

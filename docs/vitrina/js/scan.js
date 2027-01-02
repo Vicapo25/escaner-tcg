@@ -1,5 +1,6 @@
 // Escanear: varias cartas a la vez, sin pulsar nada. Lo reconocido espera en una bandeja; se guarda cuando tú dices.
 import { el, push, back, leave, sheet, toast, buzz, clamp, calm, EASE, DRAWER, ghost } from './fx.js'; import { icon } from './icons.js';
+import { spares } from '../../js/data.js';
 import { items, cfg, saveCfg, binders, putBinder } from './store.js'; import { card, onlyJa, jaOf, enOf, sameArt, ownPhoto, checkable, gameOf, price, ask, LANGS, COND, westKey, getIndex, normNum, isDon, goldDon, donKin } from './cat.js'; import { jaTwins } from '../../js/data.js';
 import { eur, btn, press, chips, conds, field, stepper, money, tile, flag, pic } from './ui.js'; import { addItem, langsFor, defLang } from './card.js'; import { camera, view, wide as span, crop } from './cam.js'; import { japanese } from './idioma.js'; import { donJa, donGold } from './don.js';
 /** Lo que tiene que sumar el español sobre el inglés (o al revés). En más de 400 lecturas de una grabación real, ninguna lectura de 3 o más se equivocó; las que valen menos salen de cartas movidas o con dos líneas de texto.
@@ -21,7 +22,7 @@ export const toBuy = () => { stash(); location.href = new URL('./?vitrina', docu
 const wake = () => ready ??= new Promise((ok, ko) => {
   eye = new Worker('vitrina/js/ojo.js', { type: 'module' }); const fail = e => { eye?.terminate(); eye = ready = null; ko(e); }; eye.onerror = fail;
   eye.onmessage = ({ data: m }) => { if (m.progress) { progress = m.progress; wake.tell?.(progress); } else if (m.ready) ok(); else if (m.failed) fail(Error('índice')); else onEye?.(m); };
-  const at = p => new URL(p, document.baseURI).href, imgs = { dorso: at('data/dorso.webp'), dorsoja: at('data/dorso-ja.webp') }; for (const l of ['en', 'es', 'ja']) for (const s of getIndex(l)?.sets || []) if (s.i) imgs[l + '/' + s.id] = s.i; eye.postMessage({ imgs }); eye.postMessage({ bank: at('data/art'), more: [at('data/mas-art'), at('data/op-art')] });
+  const at = p => new URL(p, document.baseURI).href, imgs = { dorso: at('data/dorso.webp'), dorsoja: at('data/dorso-ja.webp') }; for (const l of ['en', 'es', 'ja']) for (const s of getIndex(l)?.sets || []) if (s.i) imgs[l + '/' + s.id] = s.i; eye.postMessage({ imgs }); const w = eye; Promise.resolve(spares()).then(b => b?.s && w.postMessage({ spare: b })); eye.postMessage({ bank: at('data/art'), more: [at('data/mas-art'), at('data/op-art')] });
   reader();
 });
 /** El que lee el idioma. Si un día se queda colgado, se cambia por otro. */

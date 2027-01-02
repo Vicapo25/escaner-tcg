@@ -1,10 +1,10 @@
 // Un móvil con las dos apps instaladas de antes: Kartoteca se pone al día y el escáner de compra no (solo lo hace al abrirlo). Lo escaneado tiene que salir igual de bien. node tests/otra-app.mjs [escenas] [commit viejo]
 import { execSync } from 'child_process'; import fs from 'fs'; import os from 'os'; import path from 'path';
-import { chromium, serve, ROOT } from './lib.mjs'; import { S, pintor } from './album.mjs';
+import { chromium, serve, ROOT, suplente } from './lib.mjs'; import { S, pintor } from './album.mjs';
 const [pick = 'idiomas', old = '197846a'] = process.argv.slice(2), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vieja-')); execSync(`git -C "${ROOT}" archive ${old} docs | tar -x -C "${dir}"`);
 const mounts = { '/': dir + '/docs' }, { s, port } = await serve(mounts), at = `http://localhost:${port}/`, lento = +process.env.LENTO || 1; let bad = 0;
 const b = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost' } : undefined, args: ['--use-fake-ui-for-media-stream'] });
-const c = await b.newContext({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, permissions: ['camera'] }), errs = [];
+const c = await b.newContext({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, permissions: ['camera'] }), errs = []; await suplente(c);
 await c.addInitScript(`window.pintor = ${pintor}`); await c.addInitScript(lento => {
   localStorage.debugVitrina = 1; const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920; cv.getContext('2d').fillRect(0, 0, 1080, 1920); navigator.mediaDevices.getUserMedia = async () => cv.captureStream(30);
   window.paseo = async escena => { const P = await pintor(escena, cv), a = performance.now(); let t; while ((t = (performance.now() - a) / lento) < P.total) { P.en(t); await new Promise(ok => setTimeout(ok, 33)); } };
