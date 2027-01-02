@@ -2,8 +2,9 @@
 import { el, push, back, leave, sheet, toast, buzz, clamp, calm, EASE, DRAWER, ghost } from './fx.js'; import { icon } from './icons.js';
 import { items, cfg, saveCfg, binders, putBinder } from './store.js'; import { card, onlyJa, jaOf, enOf, sameArt, ownPhoto, checkable, gameOf, price, ask, LANGS, COND, westKey, getIndex, normNum, isDon, goldDon, donKin } from './cat.js'; import { jaTwins } from '../../js/data.js';
 import { eur, btn, press, chips, conds, field, stepper, money, tile, flag, pic } from './ui.js'; import { addItem, langsFor, defLang } from './card.js'; import { camera, view, wide as span, crop } from './cam.js'; import { japanese } from './idioma.js'; import { donJa, donGold } from './don.js';
-/** Lo que tiene que sumar el español sobre el inglés (o al revés): en la primera mirada, en las siguientes y cuando ya no va a haber más. */
-const ESN = [3, 2.6, 1.3];
+/** Lo que tiene que sumar el español sobre el inglés (o al revés). En más de 400 lecturas de una grabación real, ninguna lectura de 3 o más se equivocó; las que valen menos salen de cartas movidas o con dos líneas de texto.
+ *  Si la primera lectura es rotunda, basta. Si no, y hay fotos con las que comparar, se las espera. Con ellas, o si no las hay, se suman miradas. Cuando la carta ya se ha ido, algo menos. */
+const ESN = { ya: 3.2, sinFoto: 6.5, suma: 3.6, fin: 2.6 };
 const tray = [], BOX = 'vitrina.bandeja'; let hunch = '', eye = null, ready = null, printer = null, onEye = null, onPrint = null, progress = 0;
 
 /** La bandeja sobrevive a salir de la app sin guardar: al escáner de compra, a una llamada o a un cierre. Doce horas. */
@@ -121,8 +122,8 @@ export async function openScan({ binder, page, trade } = {}) {
       if (!west) C.J2 = true; else if (pr) C.J2 = pr > 0; else if (C.J >= (C.Jk > 2 ? 4 : 6) * lone && !(C.fit > .5 && !some)) C.J2 = true; else if (C.J <= -(C.Jk > 2 ? 4 : 6) || !some && C.Jk > 1 && C.J < 0) C.J2 = false; else if (last && Math.abs(C.J) > 2 && (some || C.J < 0)) C.J2 = C.J > 0; else return idle(C, last);
     }
     if (C.J2) { const M = K.filter(ja), a = at(p => p.l === 'ja'), W = a.length > 1 ? a.find(i => a.every(j => i === j || vs(C, i, j) >= 3.5)) : undefined; if (!M.length) return settle(C, I.key, 'ja'); const k = W != null ? P[W].k : M.includes(I.key) ? I.key : M[0]; if (W == null && a.length > 1 && !last && C.R < 3 && a.some(i => a.some(j => i !== j && vs(C, i, j) != null))) return; return settle(C, k, 'ja', W == null ? M : null); }
-    const M = K.filter(k => !ja(k)), e = at(p => p.l === 'es' && M.includes(p.k)), n = at(p => p.l === 'en' && M.includes(p.k)), a = lead(C, e, n), b = lead(C, n, e), pr = a == null ? 0 : a > 0 ? a : b > 0 ? -b : 0, sum = C.E + clamp(pr * .65, -7, 7), need = C.n < 2 ? ESN[0] : ESN[1];
-    if (Math.abs(sum) < (last ? ESN[2] : need)) return idle(C, last); const l = sum > 0 ? 'es' : 'en', own1 = l === 'es' ? e : n, W = own1.length > 1 ? own1.find(i => own1.every(j => i === j || vs(C, i, j) >= 3.5)) : own1.length && M.length < 2 ? own1[0] : undefined; hunch = l;
+    const M = K.filter(k => !ja(k)), e = at(p => p.l === 'es' && M.includes(p.k)), n = at(p => p.l === 'en' && M.includes(p.k)), a = lead(C, e, n), b = lead(C, n, e), pr = a == null ? 0 : a > 0 ? a : b > 0 ? -b : 0, sum = C.E + clamp(pr * .65, -7, 7), need = C.n < 2 ? ESN.ya : last ? ESN.fin : e.length && n.length && !C.R && C.n < 8 ? ESN.sinFoto : ESN.suma;
+    if (Math.abs(sum) < Math.min(need, last ? ESN.fin : 9)) return idle(C, last); const l = sum > 0 ? 'es' : 'en', own1 = l === 'es' ? e : n, W = own1.length > 1 ? own1.find(i => own1.every(j => i === j || vs(C, i, j) >= 3.5)) : own1.length && M.length < 2 ? own1[0] : undefined; hunch = l;
     if (W == null && own1.length > 1 && !last && C.n < 7 && (!C.R && C.P || own1.some(i => own1.some(j => i !== j && vs(C, i, j) != null)))) { if (!C.check && !C.l) { C.l = l; I.lang = l; paint(I); } return; }   // el idioma ya está; falta ver cuál de las reediciones es
     settle(C, W != null ? P[W].k : M.includes(I.key) ? I.key : M[0], l, W == null && M.length > 1 ? M : null);
   }
