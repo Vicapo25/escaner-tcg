@@ -12,7 +12,7 @@ for (const n of names) for (const fps of R) {
       // como lo cuenta la bandeja (take, en scan.js)
       const fam = k => k.ids[0].slice(0, 3).join('/'), live = m.cards.filter(k => !k.miss); for (const k of live) { const z = seen.get(fam(k)) || { n: 0, ids: new Set() }; seen.set(fam(k), z); if (z.ids.has(k.id) || k.n <= (k.twin ? 1 : 3)) continue; z.ids.add(k.id); const need = Math.max(k.copies, live.filter(u => fam(u) === fam(k) && (u === k || z.ids.has(u.id) || u.n > 3)).length); if (z.n < need) z.n++; } }
     return [...seen].map(([k, z]) => [k, z.n]).filter(z => z[1]);
-  }, [S[n], fps, v]), got = r.map(x => x[1]).sort().join('+'), want = { pareja: '2', vuelve: '2', tres: '3', abajo: '2', idiomas: '2', sola: '1+1', lejos: '1', mano: '1' }[n]; if (got !== want) bad++;
+  }, [S[n], fps, v]), got = r.map(x => x[1]).sort().join('+'), want = { pareja: '2', vuelve: '2', tres: '3', abajo: '2', idiomas: '2', vaiven: '2', prisa: '2', sola: '1+1', lejos: '1', mano: '1' }[n]; if (got !== want) bad++;
   console.log(got === want ? 'OK  ' : 'FALLA', n.padEnd(8), (fps[0] === 't' ? fps : fps + ' fps').padEnd(7), r.map(x => x.join('×')).join('  '), got === want ? '' : ' esperaba ' + want);
 }
 await b.close(); s.close(); console.log(bad ? bad + ' fallos' : 'todo bien'); process.exit(bad ? 1 : 0);

@@ -133,13 +133,16 @@ function gaps(F) {
 }
 
 /** Lo que ha corrido la imagen desde el fotograma anterior, en píxeles, y si está claro. Sirve para no confundir una carta con su copia de al lado al pasar de una a otra. */
-let before = null, clock = 0, pace = null;   // pace: a qué velocidad iba la cámara, [x, y, cuándo]
+let before = null, clock = 0, pace = null, step = null;   // pace: a qué velocidad iba la cámara, [x, y, cuándo]
 function drift(F) {
-  const l = gray(F).find(x => x.w <= 54), o = before; before = l; if (!l || o?.g.length !== l.g.length) return [0, 0, false];
+  const l = gray(F).find(x => x.w <= 54), o = before; before = l; step = null; if (!l || o?.g.length !== l.g.length) return [0, 0, false];
   const { w, h } = l, N = Math.round(w * .36), cost = (u, v, k) => { let e = 0, n = 0; for (let y = Math.max(0, v), Y = Math.min(h, h + v); y < Y; y += k) for (let x = Math.max(0, u) + (y & 1), X = Math.min(w, w + u); x < X; x += k) { const d = l.g[y * w + x] - o.g[(y - v) * w + x - u]; e += d < 0 ? -d : d; n++; } return e / n; };
-  const still = cost(0, 0, 1); if (still < 2.5) return [0, 0, true]; let b = [cost(0, 0, 2), 0, 0], sum = 0, n = 0;
+  const still = cost(0, 0, 1); if (still < 2.5) return [0, 0, true];
+  /* ¿Y si se hubiera movido así? Lo mejor que encaja alrededor de un movimiento dado, aunque sea más largo de lo que se busca aquí abajo. */
+  step = (m, r) => { const k = w / F.w, U = Math.round(m[0] * k), V = Math.round(m[1] * k), R = Math.ceil(r * k); let b = null; if (Math.abs(U) + R > w * .75 || Math.abs(V) + R > h * .75) return null; for (let v = V - R; v <= V + R; v++) for (let u = U - R; u <= U + R; u++) { const e = cost(u, v, 1); if (!b || e < b[0]) b = [e, u, v]; } return b && [b[1] / k, b[2] / k, b[0]]; };
+  let b = [cost(0, 0, 2), 0, 0], sum = 0, n = 0;
   for (let v = -N; v <= N; v += 2) for (let u = -N; u <= N; u += 2) { const e = cost(u, v, 2); sum += e; n++; if (e < b[0]) b = [e, u, v]; } const [, U, V] = b; let f = [cost(U, V, 1), U, V]; for (let v = V - 2; v <= V + 2; v++) for (let u = U - 2; u <= U + 2; u++) { const e = cost(u, v, 1); if (e < f[0]) f = [e, u, v]; }
-  return f[0] < still * .72 && f[0] < sum / n * .5 ? [f[1] * F.w / w, f[2] * F.w / w, true] : [0, 0, still < sum / n * .3];
+  return f[0] < still * .72 && f[0] < sum / n * .5 ? [f[1] * F.w / w, f[2] * F.w / w, true, f[0]] : [0, 0, still < sum / n * .3];
 }
 /** Dónde está cada carta de las ya vistas, aunque haya salido del cuadro: se mueven con la imagen. Así se sabe si la que aparece es otra copia o la misma que vuelve.
  *  Si la imagen da un tirón que no se entiende, o una falta de donde debería verse, se olvida: ante la duda, es la misma. */
@@ -151,6 +154,8 @@ function steady(F, d) {
   const dt = pace ? clock - pace[2] : 0, D = Math.hypot(d[0], d[1]); if (d[2] && dt > 0 && dt < 900 && d[0] * pace[0] + d[1] * pace[1] < -.8 * D * Math.hypot(pace[0], pace[1])) {
     const p = [pace[0] * dt, pace[1] * dt], off = c => Math.hypot(c[0] - p[0], c[1] - p[1]), L = [...tracks.filter(t => !t.miss), ...spots]; let b = d, e = off(d);
     for (const s of L) for (const o of L) { const w = big(s.quad); if (s === o || s.art !== o.art || D < w * .12 || Math.hypot(...p) < w * .15) continue; const a = center(s.quad), c = center(o.quad), g = dist(a, c); if (g < w * .9 || g > w * 1.8) continue; const v = [d[0] + c[0] - a[0], d[1] + c[1] - a[1], true], k = off(v); if (k < e * .9) { b = v; e = k; } }
+    // la copia de al lado aún no se había visto: se prueba donde estaría en una fila, y vale si la imagen encaja igual de bien
+    if (b === d && step) for (const s of tracks.filter(t => !t.miss && big(t.quad) > F.w * .3)) { const q = s.quad, w = big(q); if (D < w * .12 || Math.hypot(...p) < w * .15) continue; for (const [x, y] of [[(q[1][0] - q[0][0]) * 1.1, (q[1][1] - q[0][1]) * 1.1], [(q[3][0] - q[0][0]) * 1.07, (q[3][1] - q[0][1]) * 1.07]]) for (const z of [1, -1]) { const v = [d[0] + x * z, d[1] + y * z]; if (off(v) > e * .9) continue; const m = step(v, w * .09); if (m && m[2] < d[3] * 1.25 && off(m) < e * .9) { b = [m[0], m[1], true]; e = off(m); } } }
     d = b;
   }
   const w = Math.max(0, ...tracks.map(t => big(t.quad))); if (d[2] && D > w * .12 && (!pace || Math.hypot(pace[0], pace[1]) * dt < w * .15) && (w * 1.1 - D) / (dt || 1) < F.w * .0022) for (const s of spots) if (vis(F, s.quad) < .1) s.doubt = turn;   // arrancó parada y entre los dos fotogramas le dio tiempo a ir al otro lado: lo que asome puede ser una de las de antes
