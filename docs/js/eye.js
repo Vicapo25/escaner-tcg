@@ -108,7 +108,7 @@ function seek(F, T, last, min = .62) {
 /** Una carta que se acaba de perder (acercar, alejar, un tirón) conserva todo lo que se sabía de ella. Sin nada a la vista, se prueba también si es un dorso de cerca. */
 function recall(F) {
   const now = clock; lost = lost.filter(x => x.until > now); if (tracks.some(t => big(t.quad) > F.w * .45)) return;
-  if (lost.length) { const x = lost[turn % lost.length], a = seek(F, x.t.T, x.t.quad); if (a) { if (apart(x.t.id, a.quad)) x.t = { ...x.t, id: next++, n: 1 }; Object.assign(x.t, { quad: a.quad, score: a.score, miss: 0 }); tracks.push(x.t); lost = lost.filter(y => y !== x); } return; }
+  if (lost.length) { const x = lost[turn % lost.length], a = seek(F, x.t.T, x.t.quad); if (a && (a.seen > .33 || big(a.quad) > F.w * 1.1)) { if (apart(x.t.id, a.quad)) x.t = { ...x.t, id: next++, n: 1 }; Object.assign(x.t, { quad: a.quad, score: a.score, miss: 0 }); tracks.push(x.t); lost = lost.filter(y => y !== x); } return; }
   if (tracks.length) return;
   // la carta de la ficha se sigue buscando aunque solo se enseñe una esquina, y también los dorsos
   const i = turn % 2 && hint >= 0 ? hint : (ope ??= find(['dorso', 'op', ''])) >= 0 && turn % 3 === 0 ? ope : backId(turn % 4 > 1), T = i === hint && hintUrl ? refs.get('ficha') : ref(i), a = T && seek(F, T, null, i === hint ? .54 : .6); if (a) tracks.push({ id: next++, n: 1, art: i, sim: .7, score: a.score, gap: 1, quad: a.quad, proved: true, T, miss: 0, ids: [[...idOf(i), .7, 1]] });

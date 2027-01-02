@@ -1,10 +1,10 @@
 // Copias iguales e idioma: la cámara pasea por un álbum pintado y se mira qué acaba en la bandeja y qué banderas se enseñaron por el camino. node tests/copias.mjs [escena,…] [url]
-import { chromium, serve, ROOT } from './lib.mjs';
+import { chromium, serve, ROOT, suplente } from './lib.mjs';
 import { S, pintor } from './album.mjs';
 const [pick, base] = process.argv.slice(2), names = pick && pick !== '-' ? pick.split(',') : Object.keys(S); let bad = 0;
 const srv = base ? null : await serve({ '/': ROOT + '/docs' }), url = base || `http://localhost:${srv.port}/vitrina/`, b = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost' } : undefined, args: ['--use-fake-ui-for-media-stream'] });
 for (const n of names) {
-  const E = S[n], c = await b.newContext({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, permissions: ['camera'], serviceWorkers: 'block' }), p = await c.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message)); if (process.env.VER) p.on('console', m => /^DBG/.test(m.text()) && console.log(m.text().slice(0, 300)));
+  const E = S[n], c = await b.newContext({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, permissions: ['camera'], serviceWorkers: 'block' }), p = await c.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message)); await suplente(c); if (process.env.VER) p.on('console', m => /^DBG/.test(m.text()) && console.log(m.text().slice(0, 300)));
   await c.addInitScript(`window.pintor = ${pintor}`); await c.addInitScript(({ escena, lento }) => {
     localStorage.debugVitrina = 1; const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920; cv.getContext('2d').fillRect(0, 0, 1080, 1920); navigator.mediaDevices.getUserMedia = async () => cv.captureStream(30);
     window.paseo = async () => { const P = await pintor(escena, cv), a = performance.now(); let n = 0, t; while ((t = (performance.now() - a) / lento) < P.total) { P.en(t); n++; await new Promise(ok => setTimeout(ok, 33)); } return Math.round(n / (P.total * lento) * 1000); };
