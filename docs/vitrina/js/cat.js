@@ -6,7 +6,7 @@ export const COND = { M: 'Mint', NM: 'Near Mint', EX: 'Excellent', GD: 'Good', L
 export const GAME = { pk: 'Pokémon', op: 'One Piece' };
 export const plain = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’´`.]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const tint = { Red: '#a3262b', Green: '#1f7a4d', Blue: '#22609e', Purple: '#6a3d92', Black: '#3b3d45', Yellow: '#a88416' };
-let op = null, opP = { e: {}, j: {}, u: {}, usd: 0 }, opBy = new Map(), P = {}, saveT = 0;
+let op = null, opJ = [], inJa = new Map(), opP = { e: {}, j: {}, u: {}, usd: 0 }, opBy = new Map(), P = {}, saveT = 0;
 const TCG = id => 'https://tcgplayer-cdn.tcgplayer.com/product/' + id;
 /** Unas pocas no tienen foto en TCGplayer, que manda un cartel de «Image Coming Soon»: esas (op.json, lim) salen de Limitless. */
 const LIM = (f, l = 'JP') => { const u = `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/${f}_${l}.webp`; return { img: u, big: u }; }, enPic = id => op?.lim?.[id] != null ? op.lim[id] ? { ...LIM(op.lim[id].replace('~', ''), 'EN'), foto: op.lim[id][0] === '~' ? 'Foto orientativa: es otra versión con el mismo número.' : '' } : { img: '', big: '' } : ({ img: TCG(id) + '_400w.jpg', big: TCG(id) + '_in_1000x1000.jpg' }); let fotos = {};
@@ -17,8 +17,8 @@ export const onlyJa = key => key.startsWith('ja|') || key.startsWith('op|c'); le
 
 export async function loadCatalog() {
   const J = u => fetch(u).then(r => { if (!r.ok) throw Error(u); return r.json(); });
-  const [, , , o, q, saved, ft, ar] = await Promise.all([loadIndex('en'), loadIndex('es'), loadIndex('ja'), J('data/op.json'), J('data/op-precios.json').catch(() => null), kvGet('precios'), J('data/op-fotos.json').catch(() => null), J('data/artistas.json').catch(() => null)]); arts = ar?.a || []; artOf = null;
-  op = o; fotos = ft || {}; if (q) opP = q; P = saved || {}; opBy = new Map(); for (const s of op.sets) for (const c of s.c) opBy.set(String(c[0]), [s, c]); twinJa = new Map(); for (const [id, [, c]] of opBy) if (id[0] === 'c') (twinJa.get(c[1]) || twinJa.set(c[1], []).get(c[1])).push('op|' + id);
+  const [, , , o, q, saved, ft, ar, oj] = await Promise.all([loadIndex('en'), loadIndex('es'), loadIndex('ja'), J('data/op.json'), J('data/op-precios.json').catch(() => null), kvGet('precios'), J('data/op-fotos.json').catch(() => null), J('data/artistas.json').catch(() => null), J('data/op-ja.json').catch(() => null)]); arts = ar?.a || []; artOf = null;
+  op = o; fotos = ft || {}; if (q) opP = q; P = saved || {}; opBy = new Map(); for (const s of op.sets) for (const c of s.c) opBy.set(String(c[0]), [s, c]); opJ = (oj?.sets || []).map(s => ({ ...s, c: s.c.filter(id => opBy.has(String(id))) })); inJa = new Map(opJ.flatMap(s => s.c.map(id => ['op|' + id, s.id]))); twinJa = new Map(); for (const [id, [, c]] of opBy) if (id[0] === 'c') (twinJa.get(c[1]) || twinJa.set(c[1], []).get(c[1])).push('op|' + id);
   artBy = new Map(); for (const [id, f] of Object.entries(fotos)) if (id !== '_n' && id[0] !== 'c' && !/^[~=!]/.test(f)) (artBy.get(f) || artBy.set(f, []).get(f)).push('op|' + id);
   opP.usd ||= usdRate(); list = null;
 }
@@ -72,9 +72,10 @@ export function artists(q, max = 3) {
 }
 
 /* ---------- sets y búsqueda ---------- */
-export function sets(g) { if (g === 'op') return op.sets.map(s => ({ g, ed: 'op', id: s.id, name: s.n, code: s.id, date: s.d, n: s.c.length })); const es = new Map(getIndex('es').sets.map(s => [s.id, s])); return ['en', 'ja'].flatMap(l => getIndex(l).sets.map(s => ({ g: 'pk', ed: l === 'ja' ? 'ja' : 'w', id: s.id, name: l === 'en' && es.get(s.id)?.n || s.n, alt: s.n, code: s.a || s.id, date: s.d, n: s.c.length, logo: l === 'en' ? es.get(s.id)?.i || s.i || '' : '' }))).sort((a, b) => b.date.localeCompare(a.date)); }
-export const setInfo = (ed, id) => sets(ed === 'op' ? 'op' : 'pk').find(s => s.ed === ed && s.id === id);
-export const keysOf = (ed, id) => ed === 'op' ? (op.sets.find(s => s.id === id)?.c || []).map(c => 'op|' + c[0]) : (getIndex(ed === 'ja' ? 'ja' : 'en').sets.find(s => s.id === id)?.c || []).map(c => `${ed}|${id}|${normNum(c[0])}`);
+/** Un set de One Piece es «op» (inglés, o promos japonesas, con ja) u «opj»: el japonés, con las mismas claves de carta (docs/data/op-ja.json). Solo salen si se piden con both. */
+export function sets(g, both) { if (g === 'op') { const l = (L, ed) => L.map(s => ({ g, ed, id: s.id, name: s.n, code: s.id, date: s.d, n: s.c.length, ja: ed === 'opj' || /-JP$/.test(s.id) })); return both ? [...l(op.sets, 'op'), ...l(opJ, 'opj')].sort((a, b) => b.date.localeCompare(a.date)) : l(op.sets, 'op'); } const es = new Map(getIndex('es').sets.map(s => [s.id, s])); return ['en', 'ja'].flatMap(l => getIndex(l).sets.map(s => ({ g: 'pk', ed: l === 'ja' ? 'ja' : 'w', id: s.id, name: l === 'en' && es.get(s.id)?.n || s.n, alt: s.n, code: s.a || s.id, date: s.d, n: s.c.length, logo: l === 'en' ? es.get(s.id)?.i || s.i || '' : '' }))).sort((a, b) => b.date.localeCompare(a.date)); }
+export const setInfo = (ed, id) => sets(ed.startsWith('op') ? 'op' : 'pk', true).find(s => s.ed === ed && s.id === id);
+export const keysOf = (ed, id) => ed === 'opj' ? (opJ.find(s => s.id === id)?.c || []).map(x => 'op|' + x) : ed === 'op' ? (op.sets.find(s => s.id === id)?.c || []).map(c => 'op|' + c[0]) : (getIndex(ed === 'ja' ? 'ja' : 'en').sets.find(s => s.id === id)?.c || []).map(c => `${ed}|${id}|${normNum(c[0])}`);
 let list = null;
 function build() {
   list = []; const es = new Map(getIndex('es').sets.map(s => [s.id, s])), twin = new Map();
@@ -128,4 +129,10 @@ export async function refresh(onStep = () => {}) {
 }
 /** Cartas que tienes de cada clave. */
 export function owned() { const m = new Map(); for (const i of items.values()) m.set(i.key, (m.get(i.key) || 0) + i.qty); return m; }
+/** ¿Salió en un set japonés? */
+export const inJaSet = key => inJa.has(key);
+/** El set al que suma una copia tuya. La japonesa de One Piece, al suyo japonés; si allí no salió, al inglés, para que no desaparezca. */
+const homeOf = i => { const j = i.lang === 'ja' && inJa.get(i.key); if (j) return 'opj|' + j; const c = card(i.key); return c ? `${c.ed}|${c.set}` : ''; };
+/** Lo que llevas de cada set: «ed|set» → { clave: copias }. */
+export function bySet() { const m = new Map(); for (const i of items.values()) { const h = homeOf(i); if (!h) continue; const s = m.get(h) || m.set(h, new Map()).get(h); s.set(i.key, (s.get(i.key) || 0) + i.qty); } return m; }
 export { getIndex, normNum };

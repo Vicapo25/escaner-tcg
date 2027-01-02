@@ -1,15 +1,15 @@
 // Ficha de una carta: la carta grande que se inclina con el dedo o con el móvil, su precio y tus copias.
 import { el, push, swap, sheet, back, calm, clamp, spring, meter, EASE, DRAWER, seen, buzz, toast, odometer, ghost, leave } from './fx.js'; import { icon } from './icons.js';
-import { items, binders, cfg, saveCfg, put, drop, newId, wish, setWish, emit, extra, saveExtra } from './store.js'; import { checkable, card, cardOf, onlyJa, jaOf, jaKin, gameOf, price, variants, ask, worth, how, snap, LANGS, COND, byName, plain, artistOf, hasArtist } from './cat.js'; import { openArtist } from './browse.js'; import { dexOf, monName, dexKeys, openMon } from './dex.js';
+import { items, binders, cfg, saveCfg, put, drop, newId, wish, setWish, emit, extra, saveExtra } from './store.js'; import { checkable, card, cardOf, onlyJa, inJaSet, jaOf, jaKin, gameOf, price, variants, ask, worth, how, snap, LANGS, COND, byName, plain, artistOf, hasArtist } from './cat.js'; import { openArtist } from './browse.js'; import { dexOf, monName, dexKeys, openMon } from './dex.js';
 import { eur, pic, btn, chips, conds, stepper, field, money, press, flag, delta, pct, gains, signed, sum, head, live } from './ui.js'; import { putInBinder, whereIs } from './binder.js'; import { drift } from './past.js'; import { history, places, about, cmLink } from './market.js'; import { openOf, cameFrom, setFrom, pickOpen, openPanel } from './opens.js'; import { addTile } from './browse.js'; import { CO, NOTE, parse, graded, askGraded, myKey } from './grad.js'; import { settings } from './io.js';
 
 const openCheck = o => import('./check.js').then(m => m.openCheck(o)).catch(e => { console.error(e); toast('Revisar el estado necesita conexión la primera vez'); });
 /** Lo que se vio la última vez que se revisó, en una frase. */
 export const said = r => { const L = ['sin marcas', 'desgaste leve', 'desgaste claro', 'desgaste fuerte']; return `Revisada el ${new Date(r.at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}: ${[r.f != null && 'delante ' + L[r.f], r.b != null && 'detrás ' + L[r.b], r.c && `centrado ${r.c}`, r.x?.length ? 'posible falsa' : ''].filter(Boolean).join(', ')}${r.z ? ` (${r.z})` : ''}.`; };
-/** One Piece: inglés y japonés. Solo inglés si la japonesa va aparte, como promo suya con el mismo dibujo. */
+/** One Piece: inglés y japonés. Solo inglés si no salió en ningún set japonés y la japonesa va aparte, como promo suya con el mismo dibujo. */
 /** also: el idioma que ya tiene, aunque no sea de los de siempre (una japonesa que el catálogo solo conoce en inglés). */
 export const langsFor = (key, also) => { const l = langs0(key); return also && !l.includes(also) ? [...l, also] : l; };
-const langs0 = key => onlyJa(key) ? ['ja'] : key.startsWith('op|') ? !price(key, 'ja') && (jaOf(key, true).length || /^P-/.test(card(key)?.num) && jaOf(key).length) ? ['en'] : ['en', 'ja'] : ['es', 'en'];
+const langs0 = key => onlyJa(key) ? ['ja'] : key.startsWith('op|') ? !inJaSet(key) && !price(key, 'ja') && (jaOf(key, true).length || /^P-/.test(card(key)?.num) && jaOf(key).length) ? ['en'] : ['en', 'ja'] : ['es', 'en'];
 export const defLang = key => { const l = langsFor(key), d = cfg.lang[gameOf(key)]; return l.includes(d) ? d : key.startsWith('w|') && d in LANGS && d !== 'ja' ? d : l[0]; };
 /** Añade copias. Si ya hay una igual (idioma, estado, versión y precio pagado), le suma. Devuelve cómo deshacerlo. */
 export function addItem(key, { lang = defLang(key), cond = cfg.cond, qty = 1, paid = null, label = '', extra = {} } = {}) {

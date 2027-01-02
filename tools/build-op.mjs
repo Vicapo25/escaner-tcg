@@ -48,6 +48,12 @@ for (const s of sets) {
   for (const [n, l] of by) { const x = J.find(x => x.by.has(n)); if (!x) continue; const q = pair(new Map([[n, l]]), x), m = x.fit ??= pair(by, x)?.m ?? 0; if (q) for (const [c, id, r] of q.out) if (Math.abs(r - m) < 2.3 || eur(id) < .35) j[c.id] = row(id); }
   if (w) dons(s, [w.x], e); dons(s, J, j);
 }
+/* Sets japoneses que lo anterior deja sin ningún precio (docs/data/op-ja.json): EB04, que en inglés va repartido entre dos, y los mazos pequeños. Mismo criterio, con la lista de cartas japonesa. */
+{ const C = new Map(sets.flatMap(s => s.c.map(c => [c.id, c]))); for (const s of R('op-ja.json')?.sets || []) {
+  const c = s.c.map(id => C.get(id)).filter(Boolean); if (c.some(x => j[x.id])) continue; const by = numbers({ c }), taken = new Set(Object.values(j).map(r => r[4]));
+  const x = [...X.values()].filter(x => !used.has(x.id) && x.by.size >= 5 && x.by.size > by.size * .7 && [...x.by.keys()].filter(n => by.has(n)).length / x.by.size > .85 && [...x.by.values()].flat().length < c.length * 1.3 && ![...x.by.values()].flat().some(p => taken.has(p))).sort((a, b) => b.by.size - a.by.size)[0], q = x && pair(by, x);
+  if (q) for (const [k, id, r] of q.out) if (Math.abs(r - q.m) < 2.3 || eur(id) < .35) j[k.id] = row(id);
+} }
 /** Las DON!! no llevan número: valen las del mismo set de Cardmarket cuando no hay duda. Una sola, la corriente; si hay corriente y dorada, por orden de precio; con personaje en el nombre, por él. */
 function dons(s, L, to) {
   const M = L.flatMap(x => x.don || []).filter(p => eur(p[0])), T = s.c.filter(c => c.num === 'DON!!' && c.usd && !/Pack Set|Card Pack/.test(c.v)); if (!M.length || !T.length) return;
