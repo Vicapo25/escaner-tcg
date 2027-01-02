@@ -1,0 +1,18 @@
+// Cuántas copias cuenta el reconocedor al pasear por un álbum, sin depender de lo rápida que sea la máquina. node tests/ojo-copias.mjs [escena,…|-] [ritmo,…] [-v]
+// ritmo: fotogramas por segundo; t1, t2…: a tirones, de 60 a 700 ms entre uno y otro, cada número con su reparto. Ahí lo normal es que falte alguna copia; lo que no puede es inventarlas
+import { chromium, serve, ROOT } from './lib.mjs';
+import { S, pintor } from './album.mjs';
+const [pick, rate] = process.argv.slice(2), v = process.argv.includes('-v'), names = pick && pick !== '-' ? pick.split(',') : Object.keys(S).filter(n => n !== 'pagina'), R = (rate && rate !== '-v' ? rate : '15,8,5').split(','), { s, port } = await serve({ '/': ROOT + '/docs', '/tests/': ROOT + '/tests' });
+const b = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost' } : undefined }), p = await b.newPage(); p.on('console', m => /^ /.test(m.text()) && console.log(m.text())); p.on('pageerror', e => console.log('ERR', e.message)); await p.goto(`http://localhost:${port}/tests/bench.html`); await p.evaluate(`window.pintor = ${pintor}`); let bad = 0;
+await p.evaluate(async () => { const w = window.ojo = new Worker('/js/eye.js', { type: 'module' }); window.ask = (m, t) => new Promise(ok => { w.onmessage = e => e.data.progress || ok(e.data); w.postMessage(m, t || []); }); await ask({ bank: '/data/art', more: ['/data/mas-art'] }); const imgs = { dorso: location.origin + '/data/dorso.webp' }; for (const l of ['en', 'ja', 'es']) for (const q of (await (await fetch(`/data/index-${l}.json`)).json()).sets) if (q.i) imgs[l + '/' + q.id] = q.i; w.postMessage({ imgs }); });
+for (const n of names) for (const fps of R) {
+  const r = await p.evaluate(async ([E, fps, v]) => {
+    ojo.postMessage({ reset: true }); const c = document.createElement('canvas'); c.width = 432; c.height = 768; const x = c.getContext('2d', { willReadFrequently: true }), P = await pintor(E, c), seen = new Map(), now = performance.now.bind(performance); let n = 0;
+    let z = fps[0] === 't' ? +fps.slice(1) * 7919 : 0; const step = () => z ? 60 + 640 * ((z = z * 16807 % 2147483647) / 2147483647) ** 3 : 1000 / fps; for (let t = 0; t < P.total; t += step()) { P.en(t); const d = x.getImageData(0, 0, 432, 768), a = now(), m = await ask({ seq: ++n, w: 432, h: 768, max: 4, pairs: true, t, buf: d.data.buffer }, [d.data.buffer]); await new Promise(ok => setTimeout(ok, 15)); if (v) console.log('  ' + (t / 1000).toFixed(2), JSON.stringify(m.mv), m.cards.map(k => `#${k.id}${k.twin ? 'T' : ''} ${k.ids[0].slice(1, 3).join('/')} n${k.n} m${k.miss} c${k.copies} p${k.part.toFixed(1)}`).join('  '));
+      // como lo cuenta la bandeja (take, en scan.js)
+      const fam = k => k.ids[0].slice(0, 3).join('/'), live = m.cards.filter(k => !k.miss); for (const k of live) { const z = seen.get(fam(k)) || { n: 0, ids: new Set() }; seen.set(fam(k), z); if (z.ids.has(k.id) || k.n <= (k.twin ? 1 : 3)) continue; z.ids.add(k.id); const need = Math.max(k.copies, live.filter(u => fam(u) === fam(k) && (u === k || z.ids.has(u.id) || u.n > 3)).length); if (z.n < need) z.n++; } }
+    return [...seen].map(([k, z]) => [k, z.n]).filter(z => z[1]);
+  }, [S[n], fps, v]), got = r.map(x => x[1]).sort().join('+'), want = { pareja: '2', vuelve: '2', tres: '3', abajo: '2', idiomas: '2', sola: '1+1', lejos: '1', mano: '1' }[n]; if (got !== want) bad++;
+  console.log(got === want ? 'OK  ' : 'FALLA', n.padEnd(8), (fps[0] === 't' ? fps : fps + ' fps').padEnd(7), r.map(x => x.join('×')).join('  '), got === want ? '' : ' esperaba ' + want);
+}
+await b.close(); s.close(); console.log(bad ? bad + ' fallos' : 'todo bien'); process.exit(bad ? 1 : 0);
