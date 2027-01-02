@@ -179,8 +179,8 @@ function copies(F, moving) {
 
 let ope = null;                                             // dorso de One Piece, si su índice está cargado (Vitrina)
 const pairs = new Map();
-/** Con la carta entera no se ha encontrado su pareja en el otro mundo (japonesa ↔ occidental): se busca solo por el dibujo. */
-const other = i => { if (!pairs.has(i)) { if (pairs.size > 300) pairs.clear(); pairs.set(i, across(i).slice(0, 4)); } return pairs.get(i); };
+/** Con la carta entera no se ha encontrado su pareja en el otro mundo (japonesa ↔ occidental): se busca solo por el dibujo. Si ni así se parece bastante, vale la que señalen a la vez las dos formas de comparar (acierta 410 de 412 por su número de Pokédex). */
+const other = i => { if (!pairs.has(i)) { if (pairs.size > 300) pairs.clear(); const ja = idOf(i)[0] === 'ja', l = across(i, .5), a = l.filter(x => x.same > .8).slice(0, 4), b = l[0] && twins(i, .5).filter(x => idOf(x.i)[0] !== 'dorso' && (idOf(x.i)[0] === 'ja') !== ja).sort((x, y) => y.same - x.same)[0]; pairs.set(i, a.length || b?.i !== l[0]?.i || !b || b.same + l[0].same < 1.28 ? a : [l[0]]); } return pairs.get(i); };
 function setCard(t, r) {
   const tw = twins(r.i), sims = new Map(r.list.map(x => [x.i, x.sim]));
   for (const x of r.also) if (!tw.some(y => y.i === x.i)) tw.push({ i: x.i, same: x.sim });

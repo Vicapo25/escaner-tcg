@@ -108,10 +108,10 @@ export function twins(i, min = .72) {
   return out.sort((a, b) => b.same - a.same);
 }
 /** La misma ilustración en el otro mundo (japonesa ↔ occidental), mirando solo el dibujo: hay japonesas cuya imagen de catálogo es la versión con fondo de Poké Ball, y entera parece otra carta. */
-export function across(i) {
+export function across(i, min = .8) {
   const { n, F, ids } = bank, ja = ids[i][0] === 'ja', K = []; for (let y = 1; y < 6; y++) for (let x = 1; x < GW - 1; x++) K.push(i * DIM + (y * GW + x) * 3);
   const L = K.length, a = new Float32Array(L * 3), norm = (o, v) => { let s = 0; for (let c = 0; c < 3; c++) { let m = 0; for (let k = 0; k < L; k++) m += v[k * 3 + c] = F[K[k] + o + c]; m /= L; for (let k = 0; k < L; k++) s += (v[k * 3 + c] -= m) ** 2; } return Math.sqrt(s) || 1; }, A = norm(0, a), b = new Float32Array(L * 3), out = [];
-  for (let j = 0; j < n; j++) { if (ids[j][0] === 'dorso' || (ids[j][0] === 'ja') === ja) continue; const B = norm((j - i) * DIM, b); let s = 0; for (let k = 0; k < b.length; k++) s += a[k] * b[k]; if (s / A / B > .8) out.push({ i: j, same: s / A / B }); }
+  for (let j = 0; j < n; j++) { if (ids[j][0] === 'dorso' || (ids[j][0] === 'ja') === ja) continue; const B = norm((j - i) * DIM, b); let s = 0; for (let k = 0; k < b.length; k++) s += a[k] * b[k]; if (s / A / B > min) out.push({ i: j, same: s / A / B }); }
   return out.sort((x, y) => y.same - x.same);
 }
 /** Descarga el índice en trozos, con reintentos si alguno se atasca. */
